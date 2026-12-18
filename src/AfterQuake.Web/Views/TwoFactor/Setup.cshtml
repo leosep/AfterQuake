@@ -10,10 +10,11 @@
         </div>
         <p class="text-sm text-gray-500 mb-2">O ingresa manualmente esta clave:</p>
         <p class="text-center font-mono text-lg bg-gray-100 p-3 rounded-xl mb-4" id="shared-key">@ViewBag.SharedKey</p>
-        <form method="post" class="space-y-4">
+        <form method="post" asp-action="Setup" class="space-y-4">
+            <div asp-validation-summary="All" class="text-red-600 text-sm"></div>
             <div>
                 <label class="block text-sm font-medium text-gray-700">Código de verificación</label>
-                <input type="text" name="code" required maxlength="6" pattern="[0-9]*" inputmode="numeric"
+                <input type="text" name="code" required maxlength="7" autocomplete="one-time-code" inputmode="numeric"
                        class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-center text-2xl tracking-widest" />
             </div>
             <button type="submit" class="w-full bg-teal-600 text-white py-3 rounded-xl font-medium hover:bg-teal-700">
@@ -24,5 +25,7 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
-    new QRCode(document.getElementById('qrcode'), { text: '@ViewBag.AuthenticatorUri', width: 200, height: 200 });
+    if (window.QRCode) {
+        new QRCode(document.getElementById('qrcode'), { text: @Json.Serialize((string?)ViewBag.AuthenticatorUri), width: 200, height: 200 });
+    }
 </script>

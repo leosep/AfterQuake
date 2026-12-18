@@ -12,8 +12,8 @@
             <p class="text-gray-500 text-sm mt-1">Inicia sesión para acceder a la plataforma</p>
         </div>
 
-        <form asp-action="Login" method="post" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <div asp-validation-summary="ModelOnly" class="text-red-600 text-sm mb-4"></div>
+        <form asp-action="Login" asp-route-returnUrl="@ViewData["ReturnUrl"]" method="post" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+            <div asp-validation-summary="All" class="text-red-600 text-sm mb-4"></div>
 
             <div class="space-y-4">
                 <div>
@@ -47,6 +47,7 @@
 
             <p class="text-center text-sm text-gray-500 mt-4">
                 <a href="/Account/ForgotPassword" class="text-red-600 font-medium no-underline hover:text-red-700">¿Olvidaste tu contraseña?</a>
+                · <a href="/Account/ResendConfirmation" class="text-red-600 font-medium no-underline hover:text-red-700">Reenviar confirmación</a>
             </p>
             <p class="text-center text-sm text-gray-500 mt-2">
                 ¿No tienes cuenta? <a href="/Account/Register" class="text-red-600 font-medium no-underline hover:text-red-700">Regístrate</a>
@@ -55,10 +56,10 @@
 
 <script>
 function refreshCaptcha() {
-    fetch('/Account/RefreshCaptcha').then(r => r.json()).then(d => {
+    fetch('/Account/RefreshCaptcha').then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(d => {
         document.getElementById('captcha-container').innerHTML = d.svg;
         document.querySelector('input[name="CaptchaId"]').value = d.id;
-    });
+    }).catch(() => {});
 }
 </script>
     </div>

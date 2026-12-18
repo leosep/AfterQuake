@@ -5,7 +5,7 @@
     var totalItems = ViewBag.TotalItems as int? ?? 0;
 }
 <div class="max-w-7xl mx-auto px-4 py-6">
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div class="flex items-center gap-3">
             <div class="w-12 h-12 bg-teal-100 text-teal-600 rounded-xl flex items-center justify-center">
                 <i class="bi bi-bar-chart-fill text-2xl"></i>
@@ -38,7 +38,7 @@
         </div>
         <div class="card-emergency text-center">
             <i class="bi bi-people text-3xl text-purple-500 block mb-2"></i>
-            <div class="text-3xl font-bold text-gray-900">@Model.Select(d => d.UserId).Distinct().Count()</div>
+            <div class="text-3xl font-bold text-gray-900">@Model.Select(d => d.UserId ?? $"anon:{d.Id}").Distinct().Count()</div>
             <div class="text-xs text-gray-500">Donantes</div>
         </div>
     </div>
@@ -58,13 +58,17 @@
                         <th class="px-4 py-3 text-left font-medium text-gray-500">Tipo</th>
                         <th class="px-4 py-3 text-left font-medium text-gray-500">Monto/Artículo</th>
                         <th class="px-4 py-3 text-left font-medium text-gray-500">Estado</th>
+                        @if (User.IsAdmin())
+                        {
+                            <th class="px-4 py-3 text-left font-medium text-gray-500">Acciones</th>
+                        }
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
                     @foreach (var donation in Model)
                     {
                         <tr class="hover:bg-gray-50">
-                            <td class="px-4 py-3 text-gray-500 whitespace-nowrap">@donation.DonatedAt.ToString("g")</td>
+                            <td class="px-4 py-3 text-gray-500 whitespace-nowrap">@donation.DonatedAt.ToLocalString()</td>
                             <td class="px-4 py-3 text-gray-900">@(donation.IsAnonymous ? "Anónimo" : donation.DonorName ?? "Anónimo")</td>
                             <td class="px-4 py-3">
                                 <span class="badge bg-blue-100 text-blue-700">@(donation.DonationType == DonationType.Monetary ? "Dinero" : "Artículo")</span>
@@ -81,9 +85,26 @@
                             </td>
                             <td class="px-4 py-3">
                                 <span class="badge @(donation.Status == DonationStatus.Distributed ? "bg-green-100 text-green-700" : donation.Status == DonationStatus.Received ? "bg-yellow-100 text-yellow-700" : "bg-gray-100 text-gray-700")">
-                                    @(donation.Status == DonationStatus.Distributed ? "Distribuido" : donation.Status == DonationStatus.Received ? "Recibido" : donation.Status.ToString())
+                                    @donation.Status.ToLabel()
                                 </span>
                             </td>
+                            @if (User.IsAdmin())
+                            {
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    @if (donation.Status == DonationStatus.Pending)
+                                    {
+                                        <form asp-action="MarkReceived" asp-route-id="@donation.Id" method="post" class="inline">
+                                            <button type="submit" class="text-xs px-3 py-1.5 rounded-lg bg-yellow-50 text-yellow-800 hover:bg-yellow-100">Marcar recibida</button>
+                                        </form>
+                                    }
+                                    @if (donation.Status == DonationStatus.Received)
+                                    {
+                                        <form asp-action="MarkDistributed" asp-route-id="@donation.Id" method="post" class="inline">
+                                            <button type="submit" class="text-xs px-3 py-1.5 rounded-lg bg-green-50 text-green-800 hover:bg-green-100">Marcar distribuida</button>
+                                        </form>
+                                    }
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>

@@ -1,10 +1,12 @@
 @model IReadOnlyList<Donation>
 @{
     ViewData["Title"] = "Donaciones";
+    // Same rule as the transparency page: only donations an administrator confirmed.
+    var confirmed = Model.Where(d => d.Status is DonationStatus.Received or DonationStatus.Distributed).ToList();
 }
 
 <div class="max-w-7xl mx-auto px-4 py-6">
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div class="flex items-center gap-3">
             <div class="w-12 h-12 bg-teal-100 text-teal-600 rounded-xl flex items-center justify-center">
                 <i class="bi bi-gift-fill text-2xl"></i>
@@ -22,17 +24,17 @@
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
         <div class="card-emergency text-center">
             <i class="bi bi-currency-dollar text-3xl text-green-500 block mb-2"></i>
-            <div class="text-2xl font-bold text-gray-900">@Model.Where(d => d.MonetaryAmount.HasValue).Sum(d => d.MonetaryAmount ?? 0).ToString("N0")</div>
-            <div class="text-xs text-gray-500">Donado en dinero</div>
+            <div class="text-2xl font-bold text-gray-900">@confirmed.Sum(d => d.MonetaryAmount ?? 0).ToString("N0")</div>
+            <div class="text-xs text-gray-500">Donado en dinero (confirmado)</div>
         </div>
         <div class="card-emergency text-center">
             <i class="bi bi-box-seam text-3xl text-blue-500 block mb-2"></i>
-            <div class="text-2xl font-bold text-gray-900">@Model.Where(d => d.ItemQuantity.HasValue).Sum(d => d.ItemQuantity ?? 0)</div>
-            <div class="text-xs text-gray-500">Artículos donados</div>
+            <div class="text-2xl font-bold text-gray-900">@confirmed.Sum(d => d.ItemQuantity ?? 0)</div>
+            <div class="text-xs text-gray-500">Artículos donados (confirmados)</div>
         </div>
         <div class="card-emergency text-center">
             <i class="bi bi-people text-3xl text-purple-500 block mb-2"></i>
-            <div class="text-2xl font-bold text-gray-900">@Model.Select(d => d.UserId).Distinct().Count()</div>
+            <div class="text-2xl font-bold text-gray-900">@Model.Select(d => d.UserId ?? $"anon:{d.Id}").Distinct().Count()</div>
             <div class="text-xs text-gray-500">Donantes</div>
         </div>
     </div>
@@ -67,11 +69,11 @@
                                 }
                             </p>
                             <p class="text-xs text-gray-500">
-                                @(donation.IsAnonymous ? "Anónimo" : donation.DonorName ?? "Anónimo") · @donation.DonatedAt.ToString("g")
+                                @(donation.IsAnonymous ? "Anónimo" : donation.DonorName ?? "Anónimo") · @donation.DonatedAt.ToLocalString()
                             </p>
                         </div>
-                        <span class="badge @(donation.Status == DonationStatus.Received ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700")">
-                            @donation.Status
+                        <span class="badge @(donation.Status is DonationStatus.Received or DonationStatus.Distributed ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700")">
+                            @donation.Status.ToLabel()
                         </span>
                     </div>
                 </div>

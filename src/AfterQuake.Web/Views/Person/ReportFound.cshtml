@@ -14,13 +14,20 @@
         </div>
     </div>
 
+    @if (ViewBag.Person is PersonReportDto person)
+    {
+        <div class="bg-green-50 border border-green-200 rounded-2xl p-4 mb-4 text-sm text-green-800">
+            Vas a reportar como encontrada a <strong>@person.MissingPersonName</strong>
+            @if (!string.IsNullOrEmpty(person.ZoneCode)) { <span>(zona @person.ZoneCode)</span> }
+        </div>
+    }
     <form asp-action="ReportFound" method="post" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-        <div asp-validation-summary="ModelOnly" class="text-red-600 text-sm mb-4"></div>
+        <div asp-validation-summary="All" class="text-red-600 text-sm mb-4"></div>
 
         <div class="space-y-4">
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">ID del reporte de desaparecido</label>
-                <input asp-for="ReportId" type="text" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Ej: 3fa85f64-5717-4562-b3fc-2c963f66afa6" />
+                <input asp-for="ReportId" type="text" required class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Ej: 3fa85f64-5717-4562-b3fc-2c963f66afa6" />
                 <p class="text-xs text-gray-400 mt-1">Si tienes el ID del reporte de la persona desaparecida, ingrésalo aquí</p>
             </div>
 
@@ -38,22 +45,22 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Tu nombre *</label>
-                    <input asp-for="FoundByName" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Nombre de quien encontró" />
+                    <input asp-for="FoundByName" required maxlength="200" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Nombre de quien encontró" />
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Tu teléfono *</label>
-                    <input asp-for="FoundByPhone" type="tel" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="+1 809 555 1234" />
+                    <input asp-for="FoundByPhone" type="tel" required maxlength="20" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="+1 809 555 1234" />
                 </div>
             </div>
 
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Ubicación donde fue encontrado</label>
-                <input asp-for="FoundNotes" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Dirección o lugar donde se encuentra la persona" />
+                <input asp-for="FoundAddress" maxlength="500" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Dirección o lugar donde se encuentra la persona" />
             </div>
 
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Notas adicionales</label>
-                <textarea asp-for="FoundNotes" rows="2" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Estado de la persona, si necesita atención médica..."></textarea>
+                <textarea asp-for="FoundNotes" rows="2" maxlength="2000" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500" placeholder="Estado de la persona, si necesita atención médica..."></textarea>
             </div>
         </div>
 

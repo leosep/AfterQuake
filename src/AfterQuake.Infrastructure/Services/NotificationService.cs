@@ -35,8 +35,12 @@ public class NotificationService : INotificationService
     public async Task SendToRoleAsync(string role, string title, string message, string? link = null)
     {
         var repo = _uow.Repository<Notification>();
-        var users = await _userManager.GetUsersInRoleAsync(role);
-        foreach (var user in users.Where(u => u.IsActive))
+        var users = (await _userManager.GetUsersInRoleAsync(role)).ToList();
+        // The seeded administrator only has the SuperAdministrator role: messages for
+        // administrators must reach super administrators too.
+        if (role == "Administrator")
+            users.AddRange(await _userManager.GetUsersInRoleAsync("SuperAdministrator"));
+        foreach (var user in users.Where(u => u.IsActive).DistinctBy(u => u.Id))
         {
             var notification = new Notification
             {
@@ -89,7 +93,11 @@ public class NotificationService : INotificationService
     public async Task<IReadOnlyList<Notification>> GetUserNotificationsAsync(string userId)
     {
         var repo = _uow.Repository<Notification>();
-        return await repo.FindAsync(n => n.UserId == userId);
+        return await repo.Query()
+            .Where(n => n.UserId == userId)
+            .OrderByDescending(n => n.SentAt)
+            .Take(200)
+            .ToListAsync();
     }
 
     public async Task MarkAsReadAsync(Guid notificationId)

@@ -23,6 +23,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        // No depender de un appsettings.json local: está en .gitignore y no existe en CI.
+        builder.UseSetting("ConnectionStrings:DefaultConnection", "Server=unused");
+        builder.UseSetting("Redis:Enabled", "false");
 
         builder.ConfigureServices(services =>
         {

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -69,9 +70,11 @@ public class PersonApiController : ControllerBase
     public async Task<ActionResult<PersonReportDto>> Create([FromBody] CreatePersonReportDto dto)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ModelState);
+            return ValidationProblem(ModelState);
 
-        var result = await _personReportService.CreateAsync(dto, userId: null);
+        // Photos are uploaded through the web form; the API does not accept inline images.
+        dto.PhotoBase64 = null;
+        var result = await _personReportService.CreateAsync(dto, User.FindFirstValue(ClaimTypes.NameIdentifier));
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
@@ -83,7 +86,7 @@ public class PersonApiController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<object>>> GetHospitalPatients()
     {
         var repo = _uow.Repository<UnidentifiedPatient>();
-        var patients = await repo.FindAsync(p => !p.IsIdentified);
+        var patients = (await repo.FindAsync(p => !p.IsIdentified)).OrderByDescending(p => p.AdmittedAt).Take(500);
 
         var result = patients.Select(p => new
         {

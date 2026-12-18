@@ -36,6 +36,7 @@ public class CreateShelterDto
     public bool HasElectricity { get; set; }
     public bool HasWater { get; set; }
     public bool HasMedicalPost { get; set; }
+    public bool HasFoodSupply { get; set; }
     public string? ContactPhone { get; set; }
 }
 

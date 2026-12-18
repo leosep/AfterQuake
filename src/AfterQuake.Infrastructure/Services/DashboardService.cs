@@ -37,7 +37,7 @@ public class DashboardService : IDashboardService
         var activeMissing = await _personReportService.GetActiveMissingCountAsync();
         var foundPersons = await _personReportService.GetFoundCountAsync();
         var pendingRequests = await _helpRequestService.GetPendingCountAsync();
-        var shelters = await _shelterService.GetActiveAsync();
+        var shelters = (await _shelterService.GetActiveAsync()).Where(s => s.Status == ShelterStatus.Active).ToList();
         var latestAlert = await _alertService.GetLatestAsync();
         var urgentRequests = await _helpRequestService.GetUrgentAsync();
 
@@ -45,7 +45,8 @@ public class DashboardService : IDashboardService
         var activeVolunteers = await volunteerRepo.CountAsync(v => v.IsAvailable);
 
         var donationRepo = _uow.Repository<Donation>();
-        var donations = await donationRepo.FindAsync(d => d.Status == DonationStatus.Received);
+        // Donations confirmed by an administrator (received, then possibly distributed).
+        var donations = await donationRepo.FindAsync(d => d.Status == DonationStatus.Received || d.Status == DonationStatus.Distributed);
         var totalDonationsAmount = donations.Where(d => d.MonetaryAmount.HasValue).Sum(d => d.MonetaryAmount ?? 0);
 
         return new DashboardDto

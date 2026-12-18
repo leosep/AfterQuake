@@ -5,7 +5,8 @@ namespace AfterQuake.Web.Controllers;
 
 public class ErrorController : Controller
 {
-    [Route("/error/{statusCode}")]
+    [Route("/error/{statusCode:int}")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     public IActionResult StatusCodeError(int statusCode)
     {
         var model = new ErrorViewModel { StatusCode = statusCode };

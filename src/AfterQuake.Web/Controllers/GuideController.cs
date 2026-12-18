@@ -13,11 +13,9 @@ public class GuideController : Controller
     public async Task<IActionResult> Index(string? category)
     {
         var repo = _uow.Repository<GuideContent>();
-        var guides = string.IsNullOrEmpty(category)
-            ? await repo.FindAsync(g => g.IsPublished)
-            : await repo.FindAsync(g => g.IsPublished && g.Category == category);
-        ViewBag.Categories = (await repo.FindAsync(g => g.IsPublished))
-            .Select(g => g.Category).Where(c => c != null).Distinct().ToList();
+        var published = await repo.FindAsync(g => g.IsPublished);
+        ViewBag.Categories = published.Select(g => g.Category).Where(c => c != null).Distinct().ToList();
+        var guides = string.IsNullOrEmpty(category) ? published : published.Where(g => g.Category == category).ToList();
         return View(guides.OrderBy(g => g.DisplayOrder).ToList());
     }
 
@@ -25,7 +23,8 @@ public class GuideController : Controller
     {
         var repo = _uow.Repository<GuideContent>();
         var guide = await repo.GetByIdAsync(id);
-        if (guide is null) return NotFound();
+        // Drafts must not be readable by guessing their id.
+        if (guide is null || !guide.IsPublished) return NotFound();
         return View(guide);
     }
 }

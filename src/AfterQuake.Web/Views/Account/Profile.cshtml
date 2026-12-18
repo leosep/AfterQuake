@@ -11,14 +11,6 @@
         </div>
     </div>
 
-    @if (TempData["SuccessMessage"] is string msg)
-    {
-        <div class="bg-green-100 text-green-700 px-4 py-3 rounded-xl mb-4 text-sm">@msg</div>
-    }
-    @if (TempData["ErrorMessage"] is string errMsg)
-    {
-        <div class="bg-red-100 text-red-700 px-4 py-3 rounded-xl mb-4 text-sm">@errMsg</div>
-    }
 
     @if (Model.PasswordExpired)
     {
@@ -27,7 +19,8 @@
         </div>
     }
 
-    <form method="post" class="space-y-4">
+    <form method="post" asp-action="Profile" class="space-y-4">
+        <div asp-validation-summary="All" class="text-red-600 text-sm"></div>
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
             <h2 class="font-bold text-gray-900">Información personal</h2>
             <div>
@@ -36,7 +29,7 @@
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700">Email</label>
-                <input asp-for="Email" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50" readonly />
+                <input asp-for="Email" class="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50" readonly disabled />
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700">Documento de identidad</label>
@@ -45,6 +38,13 @@
             <div>
                 <label class="block text-sm font-medium text-gray-700">Contacto de emergencia</label>
                 <input asp-for="EmergencyContact" class="w-full px-4 py-2.5 rounded-xl border border-gray-200" />
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Idioma preferido</label>
+                <select asp-for="PreferredLanguage" class="w-full px-4 py-2.5 rounded-xl border border-gray-200">
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                </select>
             </div>
             <button type="submit" class="bg-teal-600 text-white px-6 py-2.5 rounded-xl font-medium hover:bg-teal-700">
                 Guardar cambios
@@ -57,16 +57,16 @@
             <h2 class="font-bold text-gray-900">Cambiar contraseña</h2>
             <div>
                 <label class="block text-sm font-medium text-gray-700">Contraseña actual</label>
-                <input type="password" name="CurrentPassword" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200" />
+                <input type="password" name="CurrentPassword" autocomplete="current-password" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200" />
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700">Nueva contraseña</label>
-                <input type="password" name="NewPassword" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200" />
+                <input type="password" name="NewPassword" autocomplete="new-password" minlength="12" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200" />
                 <p class="text-xs text-gray-400 mt-1">Mín. 12 caracteres, mayúscula, minúscula, dígito y carácter especial.</p>
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700">Confirmar nueva contraseña</label>
-                <input type="password" name="ConfirmNewPassword" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200" />
+                <input type="password" name="ConfirmNewPassword" autocomplete="new-password" minlength="12" required class="w-full px-4 py-2.5 rounded-xl border border-gray-200" />
             </div>
             <button type="submit" class="bg-gray-800 text-white px-6 py-2.5 rounded-xl font-medium hover:bg-gray-900">
                 Cambiar contraseña

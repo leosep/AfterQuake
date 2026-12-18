@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -6,6 +7,7 @@ using AfterQuake.Application.Interfaces;
 using AfterQuake.Domain.Entities;
 using AfterQuake.Domain.Enumerations;
 using AfterQuake.Domain.Interfaces;
+using AfterQuake.Web.Helpers;
 
 namespace AfterQuake.Web.Controllers.Api;
 
@@ -29,7 +31,7 @@ public class HelpApiController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<HelpRequestDto>>> GetRequests()
     {
         var requests = await _helpRequestService.GetAllAsync();
-        return Ok(requests);
+        return Ok(User.IsResponder() ? requests : requests.Select(r => r.WithoutContactData()).ToList());
     }
 
     [HttpPost("requests")]
@@ -37,9 +39,9 @@ public class HelpApiController : ControllerBase
     public async Task<ActionResult<HelpRequestDto>> CreateRequest([FromBody] CreateHelpRequestDto dto)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ModelState);
+            return ValidationProblem(ModelState);
 
-        var result = await _helpRequestService.CreateAsync(dto, userId: null);
+        var result = await _helpRequestService.CreateAsync(dto, User.FindFirstValue(ClaimTypes.NameIdentifier));
         return CreatedAtAction(nameof(GetRequests), null, result);
     }
 
@@ -49,8 +51,9 @@ public class HelpApiController : ControllerBase
     {
         var repo = _uow.Repository<HelpOffer>();
         var offers = await repo.FindAsync(o => o.IsAvailable);
+        var showContact = User.Identity?.IsAuthenticated == true;
 
-        var result = offers.Select(o => new
+        var result = offers.OrderByDescending(o => o.OfferedAt).Select(o => new
         {
             o.Id,
             OfferType = o.OfferType.ToString(),
@@ -60,9 +63,9 @@ public class HelpApiController : ControllerBase
             o.Longitude,
             o.Address,
             o.ZoneCode,
-            o.ContactName,
-            o.ContactPhone,
-            o.ContactEmail,
+            ContactName = showContact ? o.ContactName : null,
+            ContactPhone = showContact ? o.ContactPhone : null,
+            ContactEmail = showContact ? o.ContactEmail : null,
             o.OfferedAt
         }).ToList();
 
@@ -74,7 +77,7 @@ public class HelpApiController : ControllerBase
     public async Task<ActionResult> CreateOffer([FromBody] CreateHelpOfferDto dto)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ModelState);
+            return ValidationProblem(ModelState);
 
         var entity = new HelpOffer
         {
@@ -87,7 +90,8 @@ public class HelpApiController : ControllerBase
             ZoneCode = dto.ZoneCode,
             ContactName = dto.ContactName,
             ContactPhone = dto.ContactPhone,
-            ContactEmail = dto.ContactEmail
+            ContactEmail = dto.ContactEmail,
+            UserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
         };
 
         var repo = _uow.Repository<HelpOffer>();
@@ -110,18 +114,4 @@ public class HelpApiController : ControllerBase
             entity.OfferedAt
         });
     }
-}
-
-public class CreateHelpOfferDto
-{
-    public HelpOfferType OfferType { get; set; }
-    public string? Description { get; set; }
-    public int Quantity { get; set; } = 1;
-    public double? Latitude { get; set; }
-    public double? Longitude { get; set; }
-    public string? Address { get; set; }
-    public string? ZoneCode { get; set; }
-    public string? ContactName { get; set; }
-    public string? ContactPhone { get; set; }
-    public string? ContactEmail { get; set; }
 }

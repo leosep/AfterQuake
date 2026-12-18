@@ -25,6 +25,20 @@ public class HelpRequestDto
     public DateTime? ResolvedAt { get; set; }
 }
 
+public class CreateHelpOfferDto
+{
+    public HelpOfferType OfferType { get; set; }
+    public string? Description { get; set; }
+    public int Quantity { get; set; } = 1;
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? Address { get; set; }
+    public string? ZoneCode { get; set; }
+    public string? ContactName { get; set; }
+    public string? ContactPhone { get; set; }
+    public string? ContactEmail { get; set; }
+}
+
 public class CreateHelpRequestDto
 {
     public HelpRequestType RequestType { get; set; }

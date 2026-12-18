@@ -27,7 +27,8 @@ public class AlertService : IAlertService
     public async Task<IReadOnlyList<AlertDto>> GetActiveAsync()
     {
         var repo = _uow.Repository<Alert>();
-        var entities = await repo.FindAsync(a => a.IsActive);
+        var now = DateTime.UtcNow;
+        var entities = await repo.FindAsync(a => a.IsActive && (a.ExpiresAt == null || a.ExpiresAt > now));
         return entities.OrderByDescending(a => a.PublishedAt).Select(MapToDto).ToList();
     }
 
@@ -72,8 +73,9 @@ public class AlertService : IAlertService
     public async Task<AlertDto?> GetLatestAsync()
     {
         var repo = _uow.Repository<Alert>();
+        var now = DateTime.UtcNow;
         var entity = await repo.Query()
-            .Where(a => a.IsActive)
+            .Where(a => a.IsActive && (a.ExpiresAt == null || a.ExpiresAt > now))
             .OrderByDescending(a => a.PublishedAt)
             .FirstOrDefaultAsync();
         return entity is null ? null : MapToDto(entity);

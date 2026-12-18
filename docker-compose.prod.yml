@@ -3,11 +3,17 @@ version: '3.8'
 services:
   app:
     build: .
-    ports:
-      - "5000:80"
+    # No published port: three replicas cannot all bind host port 5000. nginx reaches them on the internal network.
+    expose:
+      - "80"
     environment:
       - ConnectionStrings__DefaultConnection=${DB_CONNECTION}
       - ConnectionStrings__Redis=${REDIS_CONNECTION}
+      # Required with several replicas: shared cache, captcha, SignalR backplane and data-protection keys.
+      - Redis__Enabled=true
+      # nginx terminates TLS; trust its X-Forwarded-* headers for client IP and https scheme.
+      - ReverseProxy__Enabled=true
+      - Seed__AdminPassword=${SEED_ADMIN_PASSWORD}
       - ASPNETCORE_ENVIRONMENT=Production
       - Jwt__Key=${JWT_KEY}
       - ApplicationInsights__ConnectionString=${APPINSIGHTS_CONNECTION}
@@ -15,6 +21,7 @@ services:
       - Email__SmtpPort=${SMTP_PORT}
       - Email__Username=${SMTP_USER}
       - Email__Password=${SMTP_PASS}
+      - Email__FromAddress=${SMTP_FROM}
       - Email__EnableSsl=true
       - Cors__AllowedOrigins__0=${CORS_ALLOWED_ORIGINS}
     deploy:

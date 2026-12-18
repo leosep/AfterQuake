@@ -4,7 +4,7 @@
 }
 
 <div class="max-w-7xl mx-auto px-4 py-6">
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap gap-3 items-center justify-between mb-6">
         <h1 class="text-xl font-bold text-gray-900 flex items-center gap-2">
             <i class="bi bi-exclamation-triangle text-red-500"></i>
             Emergencias Activas
@@ -35,7 +35,7 @@
                         </div>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center gap-2 mb-1">
-                                <span class="badge status-critical">@emergency.EmergencyTypeName</span>
+                                <span class="badge status-critical">@emergency.EmergencyType.ToLabel()</span>
                                 @if (emergency.RequiresImmediateRescue)
                                 {
                                     <span class="badge bg-red-600 text-white">Rescate urgente</span>
@@ -44,13 +44,35 @@
                             <p class="text-sm text-gray-600 line-clamp-2">@emergency.Description</p>
                             <div class="flex items-center gap-3 mt-2 text-xs text-gray-400">
                                 <span><i class="bi bi-people"></i> @emergency.AffectedPeople afectados</span>
-                                <span><i class="bi bi-geo-alt"></i> @emergency.ZoneCode</span>
-                                <span><i class="bi bi-clock"></i> @emergency.ReportedAt.ToString("g")</span>
+                                @if (!string.IsNullOrEmpty(emergency.Address) || !string.IsNullOrEmpty(emergency.ZoneCode))
+                                {
+                                    <span><i class="bi bi-geo-alt"></i> @(string.IsNullOrEmpty(emergency.Address) ? emergency.ZoneCode : emergency.Address)</span>
+                                }
+                                @if (emergency.Latitude != 0 || emergency.Longitude != 0)
+                                {
+                                    <a class="text-blue-600 no-underline" target="_blank" rel="noopener noreferrer"
+                                       href="https://www.openstreetmap.org/?mlat=@emergency.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture)&mlon=@emergency.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture)#map=17/@emergency.Latitude.ToString(System.Globalization.CultureInfo.InvariantCulture)/@emergency.Longitude.ToString(System.Globalization.CultureInfo.InvariantCulture)"><i class="bi bi-map"></i> Ver en mapa</a>
+                                }
+                                <span><i class="bi bi-clock"></i> @emergency.ReportedAt.ToLocalString()</span>
                             </div>
                         </div>
-                        <a href="tel:@emergency.ReporterPhone" class="tap-target w-12 h-12 bg-red-50 text-red-600 rounded-xl flex items-center justify-center hover:bg-red-100 transition-colors no-underline">
-                            <i class="bi bi-telephone-fill text-xl"></i>
-                        </a>
+                        <div class="flex flex-col gap-2 items-end">
+                            @if (User.IsResponder() && !string.IsNullOrEmpty(emergency.ReporterPhone))
+                            {
+                                <a href="tel:@emergency.ReporterPhone" aria-label="Llamar a quien reportó" class="tap-target w-12 h-12 bg-red-50 text-red-600 rounded-xl flex items-center justify-center hover:bg-red-100 transition-colors no-underline">
+                                    <i class="bi bi-telephone-fill text-xl"></i>
+                                </a>
+                            }
+                            @if (User.IsAdmin())
+                            {
+                                <form asp-controller="Emergency" asp-action="Resolve" asp-route-id="@emergency.Id" method="post"
+                                      onsubmit="return confirm('¿Marcar esta emergencia como resuelta?');">
+                                    <button type="submit" class="tap-target px-3 py-2 bg-green-50 text-green-700 rounded-xl text-sm font-medium hover:bg-green-100">
+                                        <i class="bi bi-check2-circle"></i> Resolver
+                                    </button>
+                                </form>
+                            }
+                        </div>
                     </div>
                 </div>
             }

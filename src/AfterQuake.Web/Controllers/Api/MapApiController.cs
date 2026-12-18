@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
 using AfterQuake.Application.DTOs;
 using AfterQuake.Application.Interfaces;
@@ -112,10 +113,20 @@ public class MapApiController : ControllerBase
     [HttpGet("nearby")]
     [AllowAnonymous]
     public async Task<ActionResult<object>> GetNearby(
-        [FromQuery] double lat,
-        [FromQuery] double lng,
+        [FromQuery, BindRequired] double lat,
+        [FromQuery, BindRequired] double lng,
         [FromQuery] double radius = 10)
     {
+        // Missing or invalid coordinates used to fall back to 0,0 and silently return nothing.
+        if (double.IsNaN(lat) || lat < -90 || lat > 90)
+            ModelState.AddModelError(nameof(lat), "La latitud debe estar entre -90 y 90.");
+        if (double.IsNaN(lng) || lng < -180 || lng > 180)
+            ModelState.AddModelError(nameof(lng), "La longitud debe estar entre -180 y 180.");
+        if (double.IsNaN(radius) || radius <= 0 || radius > 500)
+            ModelState.AddModelError(nameof(radius), "El radio debe ser mayor a 0 y como máximo 500 km.");
+        if (!ModelState.IsValid)
+            return ValidationProblem(ModelState);
+
         var shelterRepo = _uow.Repository<Shelter>();
         var healthRepo = _uow.Repository<HealthCenter>();
         var donationRepo = _uow.Repository<DonationPoint>();

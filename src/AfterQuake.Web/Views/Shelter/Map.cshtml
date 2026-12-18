@@ -30,25 +30,63 @@
             maxZoom: 18
         }).addTo(map);
 
-        const shelters = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model));
-
-        shelters.forEach(s => {
-            const color = s.Status === 0 ? 'green' : s.Status === 1 ? 'yellow' : 'red';
-            const icon = L.divIcon({
+        // Every value comes from the database: escape it before putting it in popup HTML.
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function telLink(phone) {
+            if (!phone) return '';
+            const digits = String(phone).replace(/[^0-9+]/g, '');
+            return `<br/><a href="tel:${esc(digits)}" style="color:blue;">${esc(phone)}</a>`;
+        }
+        function dot(color) {
+            return L.divIcon({
                 html: `<div style="background:${color};width:24px;height:24px;border-radius:50%;border:3px solid white;box-shadow:0 2px 4px rgba(0,0,0,0.3);"></div>`,
                 iconSize: [24, 24],
                 className: ''
             });
-            L.marker([s.Latitude, s.Longitude], { icon })
+        }
+        function valid(lat, lng) {
+            return typeof lat === 'number' && typeof lng === 'number' && !(lat === 0 && lng === 0);
+        }
+
+        const shelters = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model));
+        shelters.forEach(s => {
+            if (!valid(s.Latitude, s.Longitude)) return;
+            const color = s.Status === 0 ? '#22c55e' : s.Status === 1 ? '#eab308' : '#ef4444';
+            const label = s.Status === 0 ? 'Abierto' : s.Status === 1 ? 'Lleno' : 'Cerrado';
+            L.marker([s.Latitude, s.Longitude], { icon: dot(color) })
                 .addTo(map)
                 .bindPopup(`
-                    <strong>${s.Name}</strong><br/>
-                    ${s.Description || ''}<br/>
-                    <span style="color:${color};font-weight:bold;">${s.StatusName}</span><br/>
-                    Ocupación: ${s.CurrentOccupancy}/${s.TotalCapacity}<br/>
-                    ${s.Address || ''}
-                    ${s.ContactPhone ? `<br/><a href="tel:${s.ContactPhone}" style="color:blue;">${s.ContactPhone}</a>` : ''}
+                    <strong>${esc(s.Name)}</strong><br/>
+                    ${esc(s.Description)}<br/>
+                    <span style="color:${color};font-weight:bold;">${label}</span><br/>
+                    Ocupación: ${esc(s.CurrentOccupancy)}/${esc(s.TotalCapacity)}<br/>
+                    ${esc(s.Address)}
+                    ${telLink(s.ContactPhone)}
                 `);
         });
+
+        fetch('/api/map/health-centers').then(r => r.ok ? r.json() : []).then(items => items.forEach(c => {
+            if (!valid(c.latitude, c.longitude)) return;
+            L.marker([c.latitude, c.longitude], { icon: dot('#3b82f6') }).addTo(map).bindPopup(`
+                <strong>${esc(c.name)}</strong><br/>
+                ${c.hasEmergencyRoom ? 'Con emergencias<br/>' : ''}
+                Camas disponibles: ${esc(c.availableBeds)}<br/>
+                ${esc(c.address)}
+                ${telLink(c.contactPhone)}
+            `);
+        })).catch(() => { });
+
+        fetch('/api/map/donation-points').then(r => r.ok ? r.json() : []).then(items => items.forEach(d => {
+            if (!valid(d.latitude, d.longitude)) return;
+            L.marker([d.latitude, d.longitude], { icon: dot('#a855f7') }).addTo(map).bindPopup(`
+                <strong>${esc(d.name)}</strong><br/>
+                ${d.operatingHours ? 'Horario: ' + esc(d.operatingHours) + '<br/>' : ''}
+                ${d.urgentlyNeededItems ? '<strong>Urgente:</strong> ' + esc(d.urgentlyNeededItems) + '<br/>' : ''}
+                ${esc(d.address)}
+                ${telLink(d.contactPhone)}
+            `);
+        })).catch(() => { });
     </script>
 }

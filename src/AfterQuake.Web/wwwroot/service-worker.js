@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const STATIC_CACHE = `afterquake-static-${CACHE_VERSION}`;
 const API_CACHE = `afterquake-api-${CACHE_VERSION}`;
 const PAGE_CACHE = `afterquake-pages-${CACHE_VERSION}`;
@@ -18,31 +18,35 @@ const CRITICAL_PAGES = [
 const STATIC_ASSETS = [
   '/css/site.css',
   '/js/site.js',
-  '/lib/bootstrap/js/bootstrap.js',
-  '/lib/jquery/jquery.js',
-  '/lib/jquery-validation/jquery.validate.js',
-  '/lib/jquery-validation-unobtrusive/jquery.validate.unobtrusive.js',
+  '/offline.html',
   '/favicon.ico'
 ];
 
 const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css',
-  'https://cdn.tailwindcss.com',
+  'https://cdn.tailwindcss.com?plugins=typography',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://cdn.jsdelivr.net/npm/microsoft/signalr@8.0.0/dist/browser/signalr.min.js'
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+  'https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js'
 ];
 
-const API_PATTERNS = [/\/api\//, /\/hubs\//];
+// Public, non-personal API data that is useful offline (shelters, alerts, contacts).
+const CACHEABLE_API = [/^\/api\/(shelters|alerts|map|directory|services)(\/|$)/i];
+
+const API_PATTERNS = [/^\/api\//];
 
 const OFFLINE_PAGE = '/offline.html';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => {
-      return cache.addAll(STATIC_ASSETS.concat(CDN_ASSETS));
-    })
+      // One unreachable asset used to make addAll reject, so the worker never installed.
+      // Cache what can be cached; the offline page is the one that must succeed.
+      return Promise.allSettled(STATIC_ASSETS.concat(CDN_ASSETS).map((url) => cache.add(url)))
+        .then(() => cache.match(OFFLINE_PAGE))
+        .then((offline) => offline || cache.add(OFFLINE_PAGE));
+    }).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -53,9 +57,8 @@ self.addEventListener('activate', (event) => {
           .filter((key) => key !== STATIC_CACHE && key !== API_CACHE && key !== PAGE_CACHE)
           .map((key) => caches.delete(key))
       );
-    })
+    }).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -64,8 +67,10 @@ self.addEventListener('fetch', (event) => {
 
   if (request.method !== 'GET') return;
 
+  if (url.pathname.startsWith('/hubs/')) return;
+
   if (url.pathname === OFFLINE_PAGE) {
-    event.respondWith(caches.match(request));
+    event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
     return;
   }
 
@@ -77,8 +82,12 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/fonts/') ||
     url.pathname.startsWith('/images/');
 
+  // Only cache public API data: personal data (phone numbers, own reports) must never be
+  // left in the cache of a shared phone.
   const isApi = url.origin === self.location.origin &&
-    API_PATTERNS.some((pattern) => pattern.test(url.pathname));
+    API_PATTERNS.some((pattern) => pattern.test(url.pathname)) &&
+    CACHEABLE_API.some((pattern) => pattern.test(url.pathname)) &&
+    !request.headers.has('Authorization');
 
   const isCriticalPage = url.origin === self.location.origin &&
     CRITICAL_PAGES.some((page) => url.pathname === page || url.pathname === page + '/');
@@ -103,20 +112,22 @@ async function cacheFirst(request, cacheName) {
     }
     return response;
   } catch {
-    return caches.match(OFFLINE_PAGE);
+    if (request.mode === 'navigate') return caches.match(OFFLINE_PAGE);
+    return new Response('', { status: 503 });
   }
 }
 
 async function networkFirst(request, cacheName) {
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    const cacheControl = response.headers.get('Cache-Control') || '';
+    if (response.ok && response.type !== 'opaqueredirect' && !response.redirected && !/no-store|private/i.test(cacheControl)) {
       const cache = await caches.open(cacheName);
       cache.put(request, response.clone());
     }
     return response;
   } catch {
-    const cached = await caches.match(request);
+    const cached = await caches.match(request, { ignoreVary: true });
     if (cached) return cached;
     if (request.mode === 'navigate') {
       return caches.match(OFFLINE_PAGE);

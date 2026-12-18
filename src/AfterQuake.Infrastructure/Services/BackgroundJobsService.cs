@@ -8,13 +8,15 @@ using Microsoft.Extensions.Logging;
 
 namespace AfterQuake.Infrastructure.Services;
 
-public class BackgroundJobsService : IHostedService, IDisposable
+/// <summary>
+/// Periodic jobs. Each job runs in its own loop, so a slow run can never overlap the next
+/// one (the old timers could), and every match is notified only once: the old version
+/// re-sent the same notification every 5-10 minutes forever.
+/// </summary>
+public class BackgroundJobsService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<BackgroundJobsService> _logger;
-    private Timer? _crossReferenceTimer;
-    private Timer? _alertTimer;
-    private Timer? _matchTimer;
 
     public BackgroundJobsService(IServiceScopeFactory scopeFactory, ILogger<BackgroundJobsService> logger)
     {
@@ -22,99 +24,73 @@ public class BackgroundJobsService : IHostedService, IDisposable
         _logger = logger;
     }
 
-    public Task StartAsync(CancellationToken cancellationToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.WhenAll(
+        RunPeriodicallyAsync(CrossReferenceMissingAsync, "Cross-reference missing persons with hospital patients", TimeSpan.FromMinutes(5), stoppingToken),
+        RunPeriodicallyAsync(DeactivateExpiredAlertsAsync, "Deactivate expired alerts", TimeSpan.FromMinutes(15), stoppingToken),
+        RunPeriodicallyAsync(MatchHelpOffersAsync, "Match help offers to pending requests", TimeSpan.FromMinutes(10), stoppingToken));
+
+    private async Task RunPeriodicallyAsync(Func<IServiceProvider, CancellationToken, Task> job, string jobName, TimeSpan period, CancellationToken stoppingToken)
     {
-        _crossReferenceTimer = new Timer(
-            async _ => await ExecuteWithLoggingAsync(CrossReferenceMissingAsync, "Cross-reference missing persons with hospital patients"),
-            null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
-
-        _alertTimer = new Timer(
-            async _ => await ExecuteWithLoggingAsync(DeactivateExpiredAlertsAsync, "Deactivate expired alerts"),
-            null, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15));
-
-        _matchTimer = new Timer(
-            async _ => await ExecuteWithLoggingAsync(MatchHelpOffersAsync, "Match help offers to pending requests"),
-            null, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
-
-        return Task.CompletedTask;
-    }
-
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        _crossReferenceTimer?.Change(Timeout.Infinite, 0);
-        _alertTimer?.Change(Timeout.Infinite, 0);
-        _matchTimer?.Change(Timeout.Infinite, 0);
-        return Task.CompletedTask;
-    }
-
-    public void Dispose()
-    {
-        _crossReferenceTimer?.Dispose();
-        _alertTimer?.Dispose();
-        _matchTimer?.Dispose();
-    }
-
-    private async Task ExecuteWithLoggingAsync(Func<Task> task, string jobName)
-    {
+        using var timer = new PeriodicTimer(period);
         try
         {
-            _logger.LogInformation("Starting background job: {JobName}", jobName);
-            await task();
-            _logger.LogInformation("Completed background job: {JobName}", jobName);
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                try
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    await job(scope.ServiceProvider, stoppingToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogError(ex, "Background job failed: {JobName}", jobName);
+                }
+            }
         }
-        catch (Exception ex)
+        catch (OperationCanceledException)
         {
-            _logger.LogError(ex, "Background job failed: {JobName}", jobName);
+            // Shutting down.
         }
     }
 
-    private async Task CrossReferenceMissingAsync()
+    private async Task CrossReferenceMissingAsync(IServiceProvider services, CancellationToken ct)
     {
-        using var scope = _scopeFactory.CreateScope();
-        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-        var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
-        var personRepo = uow.Repository<PersonReport>();
-        var patientRepo = uow.Repository<UnidentifiedPatient>();
+        var uow = services.GetRequiredService<IUnitOfWork>();
+        var notificationService = services.GetRequiredService<INotificationService>();
 
-        var missingPersons = await personRepo.FindAsync(p =>
-            p.ReportType == PersonReportType.Missing && p.Status == PersonReportStatus.Active);
+        var missingPersons = await uow.Repository<PersonReport>().FindAsync(p =>
+            p.ReportType == PersonReportType.Missing && p.Status == PersonReportStatus.Active, ct);
+        var patients = await uow.Repository<UnidentifiedPatient>().FindAsync(p => !p.IsIdentified, ct);
 
-        var patients = await patientRepo.FindAsync(p => !p.IsIdentified);
-
+        var matchCount = 0;
         foreach (var patient in patients)
         {
-            var matches = missingPersons.Where(m =>
-                (string.IsNullOrEmpty(patient.ZoneCode) || string.IsNullOrEmpty(m.ZoneCode) || patient.ZoneCode == m.ZoneCode) &&
-                PatientMatchesPerson(m, patient))
-            .ToList();
-
-            foreach (var match in matches)
+            foreach (var match in missingPersons.Where(m => PatientMatchesPerson(m, patient)))
             {
-                _logger.LogInformation(
-                    "Potential match: Patient {PatientId} (Hospital: {Hospital}) matches Missing Person {PersonId} ({Name}) in zone {Zone}",
-                    patient.Id, patient.HospitalName, match.Id, match.MissingPersonName, match.ZoneCode);
+                matchCount++;
+                var message = $"Paciente {patient.Id} ({patient.HospitalName}) podría coincidir con la persona desaparecida {match.MissingPersonName} ({match.Id}) en zona {match.ZoneCode}.";
+                if (await AlreadyNotifiedAsync(uow, message, ct))
+                    continue;
 
-                await notificationService.SendToRoleAsync("Administrator",
-                    "Posible coincidencia paciente-desaparecido",
-                    $"Paciente {patient.Id} ({patient.HospitalName}) podría coincidir con la persona desaparecida {match.MissingPersonName} ({match.Id}) en zona {match.ZoneCode}.",
-                    $"/Person/Details/{match.Id}");
+                _logger.LogInformation("Potential match: patient {PatientId} -> missing person report {PersonId}", patient.Id, match.Id);
+                await notificationService.SendToRoleAsync("Administrator", "Posible coincidencia paciente-desaparecido", message, $"/Person/Details/{match.Id}");
             }
         }
 
         if (patients.Count > 0 || missingPersons.Count > 0)
-        {
-            _logger.LogInformation("Cross-reference check: {PatientCount} patients, {MissingCount} missing persons, {MatchCount} potential matches found",
-                patients.Count, missingPersons.Count, patients.Sum(p => missingPersons.Count(m => PatientMatchesPerson(m, p))));
-        }
+            _logger.LogInformation("Cross-reference check: {PatientCount} patients, {MissingCount} missing persons, {MatchCount} potential matches",
+                patients.Count, missingPersons.Count, matchCount);
     }
 
-    private static bool PatientMatchesPerson(PersonReport person, UnidentifiedPatient patient)
+    internal static bool PatientMatchesPerson(PersonReport person, UnidentifiedPatient patient)
     {
-        if (!string.IsNullOrEmpty(patient.ZoneCode) && !string.IsNullOrEmpty(person.ZoneCode))
-        {
-            if (patient.ZoneCode != person.ZoneCode)
-                return false;
-        }
+        if (!string.IsNullOrEmpty(patient.ZoneCode) && !string.IsNullOrEmpty(person.ZoneCode) &&
+            !string.Equals(patient.ZoneCode, person.ZoneCode, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(patient.Gender) && !string.IsNullOrWhiteSpace(person.Gender) &&
+            !string.Equals(patient.Gender.Trim(), person.Gender.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
 
         if (!string.IsNullOrWhiteSpace(patient.PhysicalDescription) &&
             !string.IsNullOrWhiteSpace(person.Description) &&
@@ -122,8 +98,8 @@ public class BackgroundJobsService : IHostedService, IDisposable
             return true;
 
         if (!string.IsNullOrWhiteSpace(patient.Clothing) &&
-            !string.IsNullOrWhiteSpace(person.PhysicalCharacteristics) &&
-            person.PhysicalCharacteristics.Contains(patient.Clothing, StringComparison.OrdinalIgnoreCase))
+            ((!string.IsNullOrWhiteSpace(person.LastKnownClothing) && person.LastKnownClothing.Contains(patient.Clothing, StringComparison.OrdinalIgnoreCase)) ||
+             (!string.IsNullOrWhiteSpace(person.PhysicalCharacteristics) && person.PhysicalCharacteristics.Contains(patient.Clothing, StringComparison.OrdinalIgnoreCase))))
             return true;
 
         if (!string.IsNullOrWhiteSpace(patient.EstimatedAge) &&
@@ -135,73 +111,51 @@ public class BackgroundJobsService : IHostedService, IDisposable
         return false;
     }
 
-    private async Task DeactivateExpiredAlertsAsync()
+    private async Task DeactivateExpiredAlertsAsync(IServiceProvider services, CancellationToken ct)
     {
-        using var scope = _scopeFactory.CreateScope();
-        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var uow = services.GetRequiredService<IUnitOfWork>();
         var repo = uow.Repository<Alert>();
-        var expired = await repo.FindAsync(a =>
-            a.IsActive && a.ExpiresAt != null && a.ExpiresAt <= DateTime.UtcNow);
-
+        var now = DateTime.UtcNow;
+        var expired = await repo.FindAsync(a => a.IsActive && a.ExpiresAt != null && a.ExpiresAt <= now, ct);
         if (expired.Count == 0)
-        {
-            _logger.LogInformation("No expired alerts found");
             return;
-        }
 
         foreach (var alert in expired)
         {
             alert.IsActive = false;
-            await repo.UpdateAsync(alert);
+            await repo.UpdateAsync(alert, ct);
         }
 
-        await uow.SaveChangesAsync();
+        await uow.SaveChangesAsync(ct);
         _logger.LogInformation("Deactivated {Count} expired alerts", expired.Count);
     }
 
-    private async Task MatchHelpOffersAsync()
+    private async Task MatchHelpOffersAsync(IServiceProvider services, CancellationToken ct)
     {
-        using var scope = _scopeFactory.CreateScope();
-        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-        var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
-        var offerRepo = uow.Repository<HelpOffer>();
-        var requestRepo = uow.Repository<HelpRequest>();
+        var uow = services.GetRequiredService<IUnitOfWork>();
+        var notificationService = services.GetRequiredService<INotificationService>();
 
-        var offers = await offerRepo.FindAsync(o => o.IsAvailable);
-        var pendingRequests = await requestRepo.FindAsync(r => r.Status == HelpRequestStatus.Pending);
+        var offers = await uow.Repository<HelpOffer>().FindAsync(o => o.IsAvailable && o.ZoneCode != null, ct);
+        var pendingRequests = await uow.Repository<HelpRequest>().FindAsync(r => r.Status == HelpRequestStatus.Pending && r.ZoneCode != null, ct);
 
         var matchCount = 0;
-
         foreach (var offer in offers)
         {
-            var matchingRequests = pendingRequests
-                .Where(r => !string.IsNullOrEmpty(r.ZoneCode) && r.ZoneCode == offer.ZoneCode)
-                .ToList();
-
-            if (matchingRequests.Count == 0)
-                continue;
-
-            matchCount += matchingRequests.Count;
-            foreach (var request in matchingRequests)
+            foreach (var request in pendingRequests.Where(r => string.Equals(r.ZoneCode, offer.ZoneCode, StringComparison.OrdinalIgnoreCase)))
             {
-                _logger.LogInformation(
-                    "Potential match: Offer {OfferId} ({OfferType}, Zone: {Zone}) -> Request {RequestId} ({RequestType}, Zone: {Zone})",
-                    offer.Id, offer.OfferType, offer.ZoneCode, request.Id, request.RequestType, request.ZoneCode);
-
+                matchCount++;
                 if (!string.IsNullOrEmpty(offer.UserId))
                 {
-                    await notificationService.SendToUserAsync(offer.UserId,
-                        "Posible coincidencia de ayuda",
-                        $"Tu ofrecimiento de ayuda ({offer.OfferType}) podría coincidir con una solicitud en {request.ZoneCode}.",
-                        $"/HelpRequest/Details/{request.Id}");
+                    var message = $"Tu ofrecimiento de ayuda ({offer.OfferType}) podría coincidir con una solicitud ({request.RequestType}) en {request.ZoneCode}. Ref: {request.Id}";
+                    if (!await AlreadyNotifiedAsync(uow, message, ct))
+                        await notificationService.SendToUserAsync(offer.UserId, "Posible coincidencia de ayuda", message, "/HelpRequest");
                 }
 
                 if (!string.IsNullOrEmpty(request.UserId))
                 {
-                    await notificationService.SendToUserAsync(request.UserId,
-                        "Posible coincidencia de ayuda",
-                        $"Tu solicitud de ayuda ({request.RequestType}) podría coincidir con un ofrecimiento en {request.ZoneCode}.",
-                        $"/HelpRequest/Details/{request.Id}");
+                    var message = $"Tu solicitud de ayuda ({request.RequestType}) podría coincidir con un ofrecimiento ({offer.OfferType}) en {request.ZoneCode}. Ref: {offer.Id}";
+                    if (!await AlreadyNotifiedAsync(uow, message, ct))
+                        await notificationService.SendToUserAsync(request.UserId, "Posible coincidencia de ayuda", message, "/HelpRequest");
                 }
             }
         }
@@ -209,4 +163,7 @@ public class BackgroundJobsService : IHostedService, IDisposable
         _logger.LogInformation("Help offer matching: {OfferCount} offers checked, {RequestCount} pending requests, {MatchCount} potential matches",
             offers.Count, pendingRequests.Count, matchCount);
     }
+
+    private static Task<bool> AlreadyNotifiedAsync(IUnitOfWork uow, string message, CancellationToken ct) =>
+        uow.Repository<Notification>().AnyAsync(n => n.Message == message, ct);
 }

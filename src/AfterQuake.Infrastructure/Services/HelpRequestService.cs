@@ -37,7 +37,7 @@ public class HelpRequestService : IHelpRequestService
     public async Task<IReadOnlyList<HelpRequestDto>> GetUrgentAsync()
     {
         var repo = _uow.Repository<HelpRequest>();
-        var entities = await repo.FindAsync(e => e.IsUrgent && e.Status != HelpRequestStatus.Resolved);
+        var entities = await repo.FindAsync(e => e.IsUrgent && e.Status != HelpRequestStatus.Resolved && e.Status != HelpRequestStatus.Cancelled);
         return entities.OrderByDescending(e => e.Priority).Select(MapToDto).ToList();
     }
 
@@ -66,17 +66,19 @@ public class HelpRequestService : IHelpRequestService
         return MapToDto(entity);
     }
 
-    public async Task AssignAsync(Guid id, Guid volunteerId)
+    public async Task<bool> AssignAsync(Guid id, Guid volunteerId)
     {
         var repo = _uow.Repository<HelpRequest>();
         var entity = await repo.GetByIdAsync(id);
-        if (entity is not null)
-        {
-            entity.AssignedToVolunteerId = volunteerId;
-            entity.Status = HelpRequestStatus.Assigned;
-            await repo.UpdateAsync(entity);
-            await _uow.SaveChangesAsync();
-        }
+        // An unknown volunteer id would violate the foreign key and surface as a 500.
+        if (entity is null || !await _uow.Repository<Volunteer>().AnyAsync(v => v.Id == volunteerId))
+            return false;
+
+        entity.AssignedToVolunteerId = volunteerId;
+        entity.Status = HelpRequestStatus.Assigned;
+        await repo.UpdateAsync(entity);
+        await _uow.SaveChangesAsync();
+        return true;
     }
 
     public async Task ResolveAsync(Guid id, string? notes)

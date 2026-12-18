@@ -13,6 +13,8 @@ public class HaversineService : IHaversineService, IGeoService
         var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
                 Math.Cos(ToRadians(lat1)) * Math.Cos(ToRadians(lat2)) *
                 Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+        // Rounding can push "a" just outside [0, 1] for antipodal points, which made Sqrt return NaN.
+        a = Math.Clamp(a, 0, 1);
         var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
         return EarthRadiusKm * c;
     }

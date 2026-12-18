@@ -9,10 +9,18 @@ namespace AfterQuake.Infrastructure.Seed;
 
 public static class ApplicationDbContextSeed
 {
-    public static async Task SeedAsync(ApplicationDbContext context, UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager)
+    /// <param name="initialPassword">
+    /// Password for the seeded accounts when they are first created. Null skips creating them,
+    /// so a published default password can never end up in production.
+    /// </param>
+    public static async Task SeedAsync(ApplicationDbContext context, UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, string? initialPassword = null)
     {
         await SeedRolesAsync(roleManager);
-        await SeedUsersAsync(userManager);
+        if (!string.IsNullOrEmpty(initialPassword))
+        {
+            await SeedUserAsync(userManager, "admin@afterquake.com", "Administrador AfterQuake", "SuperAdministrator", initialPassword);
+            await SeedUserAsync(userManager, "cruzroja@afterquake.com", "Cruz Roja - Emergencias", "ReliefOrganization", initialPassword);
+        }
         await SeedEmergencyContactsAsync(context);
         await SeedGuideContentAsync(context);
         await SeedDisasterZonesAsync(context);
@@ -38,43 +46,28 @@ public static class ApplicationDbContextSeed
         }
     }
 
-    private static async Task SeedUsersAsync(UserManager<ApplicationUser> userManager)
+    private static async Task SeedUserAsync(UserManager<ApplicationUser> userManager, string email, string fullName, string role, string password)
     {
-        var adminEmail = "admin@afterquake.com";
-        var admin = await userManager.FindByEmailAsync(adminEmail);
-        if (admin == null)
+        var user = await userManager.FindByEmailAsync(email);
+        if (user == null)
         {
-            admin = new ApplicationUser
+            user = new ApplicationUser
             {
-                UserName = adminEmail,
-                Email = adminEmail,
-                FullName = "Administrador AfterQuake",
+                UserName = email,
+                Email = email,
+                FullName = fullName,
                 PreferredLanguage = "es",
                 EmailConfirmed = true,
                 IsActive = true
             };
-            await userManager.CreateAsync(admin, "AfterQuake2024!");
-            await userManager.AddToRoleAsync(admin, "SuperAdministrator");
+            var created = await userManager.CreateAsync(user, password);
+            if (!created.Succeeded)
+                throw new InvalidOperationException(
+                    $"No se pudo crear el usuario inicial {email}: {string.Join(" ", created.Errors.Select(e => e.Description))}");
         }
-        await EnsurePasswordExpirationTokenAsync(userManager, admin);
-
-        var orgEmail = "cruzroja@afterquake.com";
-        var org = await userManager.FindByEmailAsync(orgEmail);
-        if (org == null)
-        {
-            org = new ApplicationUser
-            {
-                UserName = orgEmail,
-                Email = orgEmail,
-                FullName = "Cruz Roja - Emergencias",
-                PreferredLanguage = "es",
-                EmailConfirmed = true,
-                IsActive = true
-            };
-            await userManager.CreateAsync(org, "AfterQuake2024!");
-            await userManager.AddToRoleAsync(org, "ReliefOrganization");
-        }
-        await EnsurePasswordExpirationTokenAsync(userManager, org);
+        if (!await userManager.IsInRoleAsync(user, role))
+            await userManager.AddToRoleAsync(user, role);
+        await EnsurePasswordExpirationTokenAsync(userManager, user);
     }
 
     private static async Task SeedEmergencyContactsAsync(ApplicationDbContext context)

@@ -1,0 +1,77 @@
+@model List<ServiceStatus>
+@{
+    ViewData["Title"] = "Estado de servicios";
+    string Badge(ServiceStatusType status) => status switch
+    {
+        ServiceStatusType.Operational => "bg-green-100 text-green-700",
+        ServiceStatusType.Partial => "bg-yellow-100 text-yellow-800",
+        ServiceStatusType.Interrupted => "bg-orange-100 text-orange-800",
+        _ => "bg-red-100 text-red-700"
+    };
+    string Icon(ServiceType type) => type switch
+    {
+        ServiceType.Water => "bi-droplet-fill",
+        ServiceType.Electricity => "bi-lightning-charge-fill",
+        ServiceType.Gas => "bi-fire",
+        ServiceType.Telecommunications => "bi-telephone-fill",
+        ServiceType.Roads => "bi-sign-turn-right-fill",
+        _ => "bi-wifi"
+    };
+}
+
+<div class="max-w-5xl mx-auto px-4 py-6">
+    <div class="flex items-center gap-3 mb-6">
+        <div class="w-12 h-12 bg-amber-100 text-amber-600 rounded-xl flex items-center justify-center">
+            <i class="bi bi-plug-fill text-2xl"></i>
+        </div>
+        <div>
+            <h1 class="text-xl font-bold text-gray-900">Estado de servicios</h1>
+            <p class="text-sm text-gray-500">Agua, electricidad, comunicaciones y vías por zona</p>
+        </div>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <div class="text-center py-16 text-gray-500">
+            <i class="bi bi-info-circle text-5xl text-gray-300 block mb-3"></i>
+            Aún no hay reportes del estado de los servicios.
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            @foreach (var status in Model)
+            {
+                <div class="card-emergency">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center flex-shrink-0">
+                            <i class="bi @Icon(status.ServiceType)"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-semibold text-gray-900">@status.ServiceType.ToLabel()</span>
+                                <span class="badge @Badge(status.StatusType)">@status.StatusType.ToLabel()</span>
+                            </div>
+                            @if (!string.IsNullOrEmpty(status.ZoneCode))
+                            {
+                                <p class="text-xs text-gray-500 mt-1"><i class="bi bi-geo-alt"></i> @status.ZoneCode</p>
+                            }
+                            @if (!string.IsNullOrEmpty(status.Description))
+                            {
+                                <p class="text-sm text-gray-600 mt-1">@status.Description</p>
+                            }
+                            @if (!string.IsNullOrEmpty(status.AffectedAreas))
+                            {
+                                <p class="text-xs text-gray-500 mt-1">Áreas afectadas: @status.AffectedAreas</p>
+                            }
+                            @if (!string.IsNullOrEmpty(status.EstimatedRestorationTime))
+                            {
+                                <p class="text-xs text-gray-500 mt-1">Restablecimiento estimado: @status.EstimatedRestorationTime</p>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>

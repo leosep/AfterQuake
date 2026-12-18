@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AfterQuake.Application.DTOs;
@@ -30,10 +31,11 @@ public class EmergencyController : Controller
     public async Task<IActionResult> Report(CreateEmergencyReportDto dto)
     {
         if (!ModelState.IsValid) return View(dto);
-        var userId = User.Identity?.IsAuthenticated == true ? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value : null;
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         await _emergencyService.CreateAsync(dto, userId);
         TempData["SuccessMessage"] = "Reporte de emergencia enviado. Permanece en un lugar seguro.";
-        return RedirectToAction(nameof(Index));
+        // The emergency list needs sign-in: anonymous reporters would land on the login page.
+        return userId is null ? Redirect("/") : RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
@@ -42,6 +44,7 @@ public class EmergencyController : Controller
     public async Task<IActionResult> Resolve(Guid id, string? notes)
     {
         await _emergencyService.ResolveAsync(id, notes);
+        TempData["SuccessMessage"] = "Emergencia marcada como resuelta.";
         return RedirectToAction(nameof(Index));
     }
 }

@@ -1,15 +1,29 @@
 @model PagedResult<PersonReportDto>
 @{
     ViewData["Title"] = "Personas - Desaparecidos y Encontrados";
+    var query = Context.Request.Query["Query"].ToString();
+    var zone = Context.Request.Query["ZoneCode"].ToString();
+    // Still missing: active "missing" reports. A missing report closed by "found" moves to the right column.
+    var missing = Model.Items.Where(p => p.ReportType == PersonReportType.Missing && p.Status == PersonReportStatus.Active).ToList();
+    var safe = Model.Items.Where(p => p.ReportType == PersonReportType.Found || p.ReportType == PersonReportType.Safe ||
+                                      (p.ReportType == PersonReportType.Missing && p.Status == PersonReportStatus.Resolved)).ToList();
+    List<PersonReportDto>? potentialMatches = null;
+    if (TempData["PotentialMatches"] is string matchesJson)
+    {
+        try { potentialMatches = System.Text.Json.JsonSerializer.Deserialize<List<PersonReportDto>>(matchesJson); }
+        catch (System.Text.Json.JsonException) { }
+    }
+    string PageUrl(int page) =>
+        $"/Person?page={page}&Query={Uri.EscapeDataString(query)}&ZoneCode={Uri.EscapeDataString(zone)}";
 }
 
 <div class="max-w-7xl mx-auto px-4 py-6">
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap gap-3 items-center justify-between mb-6">
         <h1 class="text-xl font-bold text-gray-900 flex items-center gap-2">
             <i class="bi bi-people text-yellow-500"></i>
             Personas
         </h1>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
             <a href="/Person/ReportMissing" class="tap-target bg-red-600 text-white px-4 py-2.5 rounded-xl font-medium no-underline hover:bg-red-700 transition-colors text-sm flex items-center gap-1">
                 <i class="bi bi-person-plus"></i> Reportar desaparecido
             </a>
@@ -19,6 +33,29 @@
         </div>
     </div>
 
+    <form method="get" action="/Person" class="flex flex-col sm:flex-row gap-2 mb-6" role="search">
+        <input name="Query" value="@query" maxlength="200" placeholder="Buscar por nombre" aria-label="Buscar por nombre"
+               class="flex-1 rounded-xl border border-gray-300 px-4 py-2.5 text-base" />
+        <input name="ZoneCode" value="@zone" maxlength="50" placeholder="Sector / zona" aria-label="Sector o zona"
+               class="sm:w-48 rounded-xl border border-gray-300 px-4 py-2.5 text-base" />
+        <button type="submit" class="tap-target bg-gray-800 text-white px-5 py-2.5 rounded-xl font-medium hover:bg-gray-900">
+            <i class="bi bi-search"></i> Buscar
+        </button>
+    </form>
+
+    @if (potentialMatches is { Count: > 0 })
+    {
+        <div class="bg-yellow-50 border border-yellow-200 rounded-2xl p-4 mb-6" role="status">
+            <p class="font-semibold text-yellow-800 text-sm mb-2"><i class="bi bi-info-circle"></i> Encontramos reportes con un nombre parecido. Revisa si es la misma persona:</p>
+            <ul class="text-sm text-yellow-900 space-y-1">
+                @foreach (var match in potentialMatches)
+                {
+                    <li><a href="/Person/Details/@match.Id" class="underline">@match.MissingPersonName</a> @(string.IsNullOrEmpty(match.ZoneCode) ? "" : $"— {match.ZoneCode}")</li>
+                }
+            </ul>
+        </div>
+    }
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div>
             <div class="flex items-center gap-2 mb-4">
@@ -26,10 +63,10 @@
                     <i class="bi bi-person-x-fill"></i>
                 </div>
                 <h2 class="font-bold text-gray-800">Desaparecidos</h2>
-                <span class="badge bg-red-100 text-red-700">@Model.TotalCount</span>
+                <span class="badge bg-red-100 text-red-700">@missing.Count</span>
             </div>
             <div class="space-y-3">
-                @foreach (var person in Model.Items.Where(p => p.ReportType == PersonReportType.Missing))
+                @foreach (var person in missing)
                 {
                     <div class="card-emergency">
                         <div class="flex gap-4">
@@ -69,13 +106,14 @@
                                         <i class="bi bi-telephone"></i> @person.ContactPhone
                                     </a>
                                 }
-                                <p class="text-xs text-gray-400 mt-1">Reportado: @person.ReportedAt.ToString("g")</p>
+                                <p class="text-xs text-gray-400 mt-1">Reportado: @person.ReportedAt.ToLocalString()</p>
                                 <a href="/Person/Details/@person.Id" class="text-xs text-blue-600 font-medium mt-1 inline-block no-underline">Ver detalles</a>
+                                <a href="/Person/ReportFound?id=@person.Id" class="text-xs text-green-700 font-medium mt-1 ml-3 inline-block no-underline">La encontré</a>
                             </div>
                         </div>
                     </div>
                 }
-                @if (!Model.Items.Where(p => p.ReportType == PersonReportType.Missing).Any())
+                @if (missing.Count == 0)
                 {
                     <div class="text-center py-8 text-gray-400">
                         <i class="bi bi-search text-3xl block mb-2"></i>
@@ -93,7 +131,7 @@
                 <h2 class="font-bold text-gray-800">Encontrados / A Salvo</h2>
             </div>
             <div class="space-y-3">
-                @foreach (var person in Model.Items.Where(p => p.ReportType == PersonReportType.Found || p.ReportType == PersonReportType.Safe))
+                @foreach (var person in safe)
                 {
                     <div class="card-emergency border-green-200 bg-green-50">
                         <div class="flex gap-4">
@@ -103,18 +141,19 @@
                             <div class="flex-1 min-w-0">
                                 <h3 class="font-bold text-gray-900">@person.MissingPersonName</h3>
                                 <span class="badge bg-green-100 text-green-700">
-                                    @(person.ReportType == PersonReportType.Found ? "Encontrado" : "A salvo")
+                                    @(person.ReportType == PersonReportType.Safe ? "A salvo" : "Encontrado")
                                 </span>
                                 @if (!string.IsNullOrEmpty(person.ZoneCode))
                                 {
                                     <span class="badge bg-blue-100 text-blue-700">@person.ZoneCode</span>
                                 }
-                                <p class="text-xs text-gray-500 mt-1">Reportado: @person.ReportedAt.ToString("g")</p>
+                                <p class="text-xs text-gray-500 mt-1">Reportado: @person.ReportedAt.ToLocalString()</p>
+                                <a href="/Person/Details/@person.Id" class="text-xs text-blue-600 font-medium mt-1 inline-block no-underline">Ver detalles</a>
                             </div>
                         </div>
                     </div>
                 }
-                @if (!Model.Items.Where(p => p.ReportType == PersonReportType.Found || p.ReportType == PersonReportType.Safe).Any())
+                @if (safe.Count == 0)
                 {
                     <div class="text-center py-8 text-gray-400">
                         <i class="bi bi-emoji-smile text-3xl block mb-2"></i>
@@ -138,4 +177,19 @@
             </div>
         </div>
     </div>
+
+    @if (Model.TotalPages > 1)
+    {
+        <nav class="flex items-center justify-center gap-3 mt-8" aria-label="Paginación">
+            @if (Model.Page > 1)
+            {
+                <a href="@PageUrl(Model.Page - 1)" class="tap-target px-4 py-2 rounded-xl border border-gray-200 text-sm no-underline text-gray-700">Anterior</a>
+            }
+            <span class="text-sm text-gray-500">Página @Model.Page de @Model.TotalPages</span>
+            @if (Model.Page < Model.TotalPages)
+            {
+                <a href="@PageUrl(Model.Page + 1)" class="tap-target px-4 py-2 rounded-xl border border-gray-200 text-sm no-underline text-gray-700">Siguiente</a>
+            }
+        </nav>
+    }
 </div>

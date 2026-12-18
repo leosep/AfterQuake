@@ -1,0 +1,75 @@
+@model CreateShelterDto
+@{
+    ViewData["Title"] = "Registrar albergue";
+    var inputClass = "w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-green-500 focus:border-green-500";
+}
+
+<div class="max-w-2xl mx-auto px-4 py-6">
+    <h1 class="text-xl font-bold text-gray-900 flex items-center gap-2 mb-6">
+        <i class="bi bi-house-heart-fill text-green-500"></i> Registrar albergue
+    </h1>
+
+    <form asp-action="Create" method="post" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-4">
+        <div asp-validation-summary="All" class="text-red-600 text-sm"></div>
+
+        <div>
+            <label asp-for="Name" class="block text-sm font-medium text-gray-700 mb-1">Nombre *</label>
+            <input asp-for="Name" required maxlength="200" class="@inputClass" />
+        </div>
+        <div>
+            <label asp-for="Description" class="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
+            <textarea asp-for="Description" rows="2" maxlength="2000" class="@inputClass"></textarea>
+        </div>
+        <div>
+            <label asp-for="Address" class="block text-sm font-medium text-gray-700 mb-1">Dirección</label>
+            <input asp-for="Address" maxlength="500" class="@inputClass" />
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label asp-for="Latitude" class="block text-sm font-medium text-gray-700 mb-1">Latitud *</label>
+                <input asp-for="Latitude" type="number" step="any" min="-90" max="90" required class="@inputClass" id="shelter-lat" />
+            </div>
+            <div>
+                <label asp-for="Longitude" class="block text-sm font-medium text-gray-700 mb-1">Longitud *</label>
+                <input asp-for="Longitude" type="number" step="any" min="-180" max="180" required class="@inputClass" id="shelter-lng" />
+            </div>
+        </div>
+        <button type="button" id="use-location" class="text-sm text-green-700 font-medium"><i class="bi bi-crosshair"></i> Usar mi ubicación actual</button>
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label asp-for="ZoneCode" class="block text-sm font-medium text-gray-700 mb-1">Sector / zona</label>
+                <input asp-for="ZoneCode" maxlength="50" class="@inputClass" />
+            </div>
+            <div>
+                <label asp-for="TotalCapacity" class="block text-sm font-medium text-gray-700 mb-1">Capacidad *</label>
+                <input asp-for="TotalCapacity" type="number" min="1" max="100000" required class="@inputClass" />
+            </div>
+        </div>
+        <div>
+            <label asp-for="ContactPhone" class="block text-sm font-medium text-gray-700 mb-1">Teléfono de contacto</label>
+            <input asp-for="ContactPhone" type="tel" maxlength="20" class="@inputClass" />
+        </div>
+        <div class="grid grid-cols-2 gap-3 text-sm">
+            <label class="flex items-center gap-2"><input asp-for="HasWater" class="w-5 h-5" /> Agua</label>
+            <label class="flex items-center gap-2"><input asp-for="HasElectricity" class="w-5 h-5" /> Electricidad</label>
+            <label class="flex items-center gap-2"><input asp-for="HasFoodSupply" class="w-5 h-5" /> Alimentos</label>
+            <label class="flex items-center gap-2"><input asp-for="HasMedicalPost" class="w-5 h-5" /> Puesto médico</label>
+        </div>
+
+        <button type="submit" class="w-full bg-green-600 text-white py-4 rounded-xl font-bold tap-target hover:bg-green-700">
+            <i class="bi bi-save"></i> Registrar albergue
+        </button>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById('use-location').addEventListener('click', function () {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                document.getElementById('shelter-lat').value = pos.coords.latitude.toFixed(6);
+                document.getElementById('shelter-lng').value = pos.coords.longitude.toFixed(6);
+            }, function () { alert('No se pudo obtener la ubicación.'); }, { enableHighAccuracy: true, timeout: 10000 });
+        });
+    </script>
+}

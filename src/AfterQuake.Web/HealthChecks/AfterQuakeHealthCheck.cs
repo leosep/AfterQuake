@@ -16,25 +16,18 @@ public class AfterQuakeHealthCheck : IHealthCheck
 
         try
         {
-            var canConnect = await _uow.Repository<Shelter>().AnyAsync(_ => true, cancellationToken);
-            data["Database:Connectivity"] = canConnect ? "Healthy" : "Unhealthy";
+            // Reaching this line without an exception means the database answered.
+            var contactCount = await _uow.Repository<ContactDirectory>().CountAsync(_ => true, cancellationToken);
+            data["Database:Connectivity"] = "Healthy";
+            data["SeedData:EmergencyContacts"] = contactCount;
+            data["Data:Shelters"] = await _uow.Repository<Shelter>().CountAsync(_ => true, cancellationToken);
+            data["Data:Emergencies"] = await _uow.Repository<EmergencyReport>().CountAsync(_ => true, cancellationToken);
 
-            var shelterCount = await _uow.Repository<Shelter>().CountAsync(_ => true, cancellationToken);
-            var emergencyCount = await _uow.Repository<EmergencyReport>().CountAsync(_ => true, cancellationToken);
-
-            data["SeedData:Shelters"] = shelterCount;
-            data["SeedData:Emergencies"] = emergencyCount;
-
-            var hasEssentialData = shelterCount > 0;
-            data["SeedData:HasEssentialData"] = hasEssentialData;
-
-            if (canConnect && hasEssentialData)
+            // The emergency phone directory is the essential seeded data; shelters are created later by staff.
+            if (contactCount > 0)
                 return HealthCheckResult.Healthy("La aplicación funciona correctamente. Base de datos conectada y datos esenciales presentes.", data);
 
-            if (!hasEssentialData)
-                return HealthCheckResult.Degraded("La base de datos está conectada pero faltan datos semilla esenciales.", data: data);
-
-            return HealthCheckResult.Unhealthy(description: "No se pudo conectar a la base de datos.", data: data);
+            return HealthCheckResult.Degraded("La base de datos está conectada pero faltan datos semilla esenciales.", data: data);
         }
         catch (Exception ex)
         {

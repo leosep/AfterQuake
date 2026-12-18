@@ -14,7 +14,7 @@ public class Shelter : BaseAuditableEntity
     public string? ZoneCode { get; set; }
     public int TotalCapacity { get; set; }
     public int CurrentOccupancy { get; set; }
-    public int AvailableCapacity => TotalCapacity - CurrentOccupancy;
+    public int AvailableCapacity => Math.Max(0, TotalCapacity - CurrentOccupancy);
     public bool HasElectricity { get; set; }
     public bool HasWater { get; set; }
     public bool HasMedicalPost { get; set; }

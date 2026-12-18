@@ -1,4 +1,4 @@
-﻿@model DashboardDto
+@model DashboardDto
 @{
     ViewData["Title"] = "AfterQuake - Respuesta ante Terremotos";
 }
@@ -114,10 +114,10 @@
                     <div class="flex items-start gap-3 bg-white rounded-xl p-3">
                         <span class="badge status-critical"><i class="bi bi-flag-fill"></i></span>
                         <div class="flex-1 min-w-0">
-                            <p class="text-sm font-medium text-gray-900">@req.RequestTypeName - @req.RequesterName</p>
+                            <p class="text-sm font-medium text-gray-900">@req.RequestType.ToLabel()@(User.IsResponder() && !string.IsNullOrEmpty(req.RequesterName) ? $" - {req.RequesterName}" : "")</p>
                             <p class="text-xs text-gray-500 truncate">@req.Description</p>
                         </div>
-                        <span class="text-xs text-gray-400 whitespace-nowrap">@req.RequestedAt.ToString("HH:mm")</span>
+                        <span class="text-xs text-gray-400 whitespace-nowrap">@req.RequestedAt.ToLocalString("dd/MM HH:mm")</span>
                     </div>
                 }
             </div>

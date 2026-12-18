@@ -17,11 +17,16 @@ public class SecurityHeadersFilter : IActionFilter
         context.HttpContext.Response.Headers["Content-Security-Policy-Report-Only"] =
             "default-src 'self'; " +
             "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; " +
-            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.tailwindcss.com; " +
+            "style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; " +
             "img-src 'self' data: https:; " +
             "font-src 'self' https://cdn.jsdelivr.net; " +
-            "connect-src 'self' https://unpkg.com; " +
+            "connect-src 'self' wss: https://unpkg.com https://cdn.jsdelivr.net; " +
+            "worker-src 'self'; " +
+            "manifest-src 'self'; " +
+            "base-uri 'self'; " +
+            "form-action 'self'; " +
             "frame-src 'none'; " +
+            "frame-ancestors 'none'; " +
             "object-src 'none'; " +
             "report-uri /csp-report";
     }

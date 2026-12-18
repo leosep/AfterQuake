@@ -15,6 +15,7 @@ public class HaversineService : IGeoService
                 Math.Cos(ToRadians(lat1)) * Math.Cos(ToRadians(lat2)) *
                 Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
 
+        a = Math.Clamp(a, 0, 1);
         var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
 
         return EarthRadiusKm * c;

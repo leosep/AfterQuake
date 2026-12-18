@@ -26,7 +26,7 @@ public class LocalizationMiddleware
                 CultureInfo.CurrentUICulture = ci;
                 localization.SetCulture(culture);
             }
-            catch { }
+            catch (CultureNotFoundException) { }
         }
 
         await _next(context);
@@ -35,7 +35,7 @@ public class LocalizationMiddleware
     private static string? ResolveCulture(HttpContext context)
     {
         var queryLang = context.Request.Query["lang"].FirstOrDefault();
-        if (!string.IsNullOrEmpty(queryLang))
+        if (!string.IsNullOrEmpty(queryLang) && queryLang.Length <= 10)
         {
             SetCultureCookie(context, queryLang);
             return MapToCulture(queryLang);
@@ -60,17 +60,17 @@ public class LocalizationMiddleware
                 return "en-US";
         }
 
-        return "es-ES";
+        return "es-DO";
     }
 
     private static string MapToCulture(string lang)
     {
-        return lang.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en-US" : "es-ES";
+        return lang.StartsWith("en", StringComparison.OrdinalIgnoreCase) ? "en-US" : "es-DO";
     }
 
     private static void SetCultureCookie(HttpContext context, string lang)
     {
-        context.Response.Cookies.Append(_cookieName, lang, new CookieOptions
+        context.Response.Cookies.Append(_cookieName, MapToCulture(lang), new CookieOptions
         {
             HttpOnly = true,
             Secure = true,

@@ -6,6 +6,7 @@ using AfterQuake.Application.DTOs;
 using AfterQuake.Domain.Enumerations;
 using AfterQuake.Domain.Entities;
 using AfterQuake.Domain.Interfaces;
+using AfterQuake.Web.Helpers;
 using AfterQuake.Web.Services;
 
 namespace AfterQuake.Web.Controllers;
@@ -22,6 +23,7 @@ public class AdminController : Controller
     private readonly IAlertService _alertService;
     private readonly IUnitOfWork _uow;
     private readonly ExportService _exportService;
+    private readonly SlaService _slaService;
 
     public AdminController(
         IDashboardService dashboardService,
@@ -31,8 +33,10 @@ public class AdminController : Controller
         IShelterService shelterService,
         IAlertService alertService,
         IUnitOfWork uow,
-        ExportService exportService)
+        ExportService exportService,
+        SlaService slaService)
     {
+        _slaService = slaService;
         _dashboardService = dashboardService;
         _emergencyService = emergencyService;
         _personReportService = personReportService;
@@ -49,18 +53,12 @@ public class AdminController : Controller
         return View(data);
     }
 
-    public IActionResult Users()
-    {
-        return RedirectToAction(nameof(Dashboard));
-    }
-
-    public IActionResult Reports()
-    {
-        return RedirectToAction(nameof(Dashboard));
-    }
-
     public async Task<IActionResult> AuditLogs(int page = 1, int pageSize = 50)
     {
+        // page=0 or negative values reached SQL as a negative OFFSET (500 error).
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        ViewBag.Page = page;
         var repo = _uow.Repository<AuditLog>();
         var logs = await repo.Query()
             .Include(l => l.User)
@@ -74,6 +72,17 @@ public class AdminController : Controller
     public async Task<IActionResult> KpiDashboard()
     {
         var data = await _dashboardService.GetDashboardAsync();
+        ViewBag.Sla = await _slaService.GetReportAsync();
+        var zoneCounts = await _uow.Repository<EmergencyReport>().Query()
+            .Where(e => e.IsActive)
+            .GroupBy(e => e.ZoneCode)
+            .Select(g => new { Zone = g.Key, Count = g.Count() })
+            .ToListAsync();
+        ViewBag.Zones = zoneCounts
+            .Select(z => new KeyValuePair<string, int>(string.IsNullOrWhiteSpace(z.Zone) ? "Sin zona" : z.Zone, z.Count))
+            .OrderByDescending(z => z.Value)
+            .Take(10)
+            .ToList();
         return View(data);
     }
 
@@ -116,7 +125,18 @@ public class AdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateAlert(CreateAlertDto dto)
     {
-        if (!ModelState.IsValid) return View(dto);
+        // The form sends Dominican local time; alerts are stored and compared in UTC.
+        if (dto.ExpiresAt is { } localExpiry)
+        {
+            dto.ExpiresAt = DisplayHelpers.LocalToUtc(localExpiry);
+            if (dto.ExpiresAt <= DateTime.UtcNow)
+                ModelState.AddModelError(nameof(dto.ExpiresAt), "La fecha de expiración debe estar en el futuro.");
+        }
+        if (!ModelState.IsValid)
+        {
+            if (dto.ExpiresAt is { } utc) dto.ExpiresAt = utc.ToLocal();
+            return View(dto);
+        }
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         await _alertService.CreateAsync(dto, userId);
         TempData["SuccessMessage"] = "Alerta publicada exitosamente.";
@@ -124,16 +144,25 @@ public class AdminController : Controller
     }
 
     [HttpGet]
-    public IActionResult ManageServices()
+    public async Task<IActionResult> ManageServices()
     {
-        return RedirectToAction(nameof(Dashboard));
+        var statuses = await _uow.Repository<ServiceStatus>().Query()
+            .OrderBy(s => s.ServiceType).ThenBy(s => s.ZoneCode)
+            .ToListAsync();
+        ViewBag.Statuses = statuses;
+        return View(new UpdateServiceStatusDto());
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateServiceStatus(UpdateServiceStatusDto dto)
     {
-        if (!ModelState.IsValid) return RedirectToAction(nameof(ManageServices));
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            return RedirectToAction(nameof(ManageServices));
+        }
+        dto.ZoneCode = string.IsNullOrWhiteSpace(dto.ZoneCode) ? null : dto.ZoneCode.Trim();
         var repo = _uow.Repository<ServiceStatus>();
         var existing = await repo.FirstOrDefaultAsync(s => s.ServiceType == dto.ServiceType && s.ZoneCode == dto.ZoneCode);
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
@@ -158,6 +187,6 @@ public class AdminController : Controller
         }
         await _uow.SaveChangesAsync();
         TempData["SuccessMessage"] = "Estado de servicio actualizado.";
-        return RedirectToAction(nameof(Dashboard));
+        return RedirectToAction(nameof(ManageServices));
     }
 }

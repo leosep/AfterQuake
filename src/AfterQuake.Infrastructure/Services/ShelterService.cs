@@ -30,7 +30,8 @@ public class ShelterService : IShelterService
     public async Task<IReadOnlyList<ShelterDto>> GetActiveAsync()
     {
         var repo = _uow.Repository<Shelter>();
-        var entities = await repo.FindAsync(e => e.Status == ShelterStatus.Active);
+        // "Full" shelters are still open and must stay visible on the map.
+        var entities = await repo.FindAsync(e => e.Status == ShelterStatus.Active || e.Status == ShelterStatus.Full);
         return entities.Select(MapToDto).ToList();
     }
 
@@ -48,6 +49,7 @@ public class ShelterService : IShelterService
             HasElectricity = dto.HasElectricity,
             HasWater = dto.HasWater,
             HasMedicalPost = dto.HasMedicalPost,
+            HasFoodSupply = dto.HasFoodSupply,
             ContactPhone = dto.ContactPhone,
             ManagedById = userId
         };
@@ -62,7 +64,7 @@ public class ShelterService : IShelterService
     {
         var repo = _uow.Repository<Shelter>();
         var entity = await repo.GetByIdAsync(id);
-        if (entity is not null)
+        if (entity is not null && dto.CurrentOccupancy >= 0)
         {
             entity.CurrentOccupancy = dto.CurrentOccupancy;
             entity.UpdatedAt = DateTime.UtcNow;

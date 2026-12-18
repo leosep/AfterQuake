@@ -1,4 +1,5 @@
-using Microsoft.AspNetCore.Authentication;
+using System.ComponentModel.DataAnnotations;
+using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +12,12 @@ namespace AfterQuake.Web.Controllers;
 
 public class AccountController : Controller
 {
+    // A real hash of a random password, so that a login for an unknown e-mail costs the same
+    // as a real one (no user enumeration by timing). It must be in the hasher's own format:
+    // the former bcrypt-style literal made VerifyHashedPassword throw and return a 500.
+    private static readonly Lazy<string> DummyPasswordHash = new(() =>
+        new PasswordHasher<ApplicationUser>().HashPassword(new ApplicationUser(), Guid.NewGuid().ToString()));
+
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly CaptchaService _captchaService;
@@ -33,13 +40,10 @@ public class AccountController : Controller
 
     [HttpGet]
     [AllowAnonymous]
-    public IActionResult Login(string? returnUrl = null)
+    public async Task<IActionResult> Login(string? returnUrl = null)
     {
         ViewData["ReturnUrl"] = returnUrl;
-        var captcha = _captchaService.Generate();
-        ViewBag.CaptchaId = captcha.id;
-        ViewBag.CaptchaSvg = captcha.svg;
-        return View();
+        return await ViewWithCaptchaAsync(new LoginViewModel());
     }
 
     [HttpPost]
@@ -48,91 +52,117 @@ public class AccountController : Controller
     public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
     {
         ViewData["ReturnUrl"] = returnUrl;
-        if (!ModelState.IsValid) return View(model);
+        if (!ModelState.IsValid) return await ViewWithCaptchaAsync(model);
 
-        if (!_captchaService.Validate(model.CaptchaId ?? "", model.CaptchaCode ?? ""))
+        if (!await _captchaService.ValidateAsync(model.CaptchaId, model.CaptchaCode))
         {
             ModelState.AddModelError(string.Empty, "Código captcha incorrecto.");
-            var captcha = _captchaService.Generate();
-            ViewBag.CaptchaId = captcha.id;
-            ViewBag.CaptchaSvg = captcha.svg;
-            return View(model);
+            return await ViewWithCaptchaAsync(model);
         }
 
+        var ip = HttpContext.Items["ClientIp"] as string ?? "unknown";
         var user = await _userManager.FindByEmailAsync(model.Email);
         if (user == null)
         {
-            _userManager.PasswordHasher.VerifyHashedPassword(null, "$2a$11$K4YfGqJ1e4YHIpRufVY7NO7vW7tJ3c1y2kL3m4n5o6p7q8r9s0t1u2v3w4x5y6z", model.Password);
+            _userManager.PasswordHasher.VerifyHashedPassword(new ApplicationUser(), DummyPasswordHash.Value, model.Password);
+            IpBlockingMiddleware.RecordFailure(ip);
             ModelState.AddModelError(string.Empty, "Usuario o contraseña incorrectos.");
-            var captcha = _captchaService.Generate();
-            ViewBag.CaptchaId = captcha.id;
-            ViewBag.CaptchaSvg = captcha.svg;
-            return View(model);
+            return await ViewWithCaptchaAsync(model);
         }
 
         if (!user.IsActive)
         {
             ModelState.AddModelError(string.Empty, "Tu cuenta ha sido desactivada.");
-            return View(model);
+            return await ViewWithCaptchaAsync(model);
         }
 
-        var ip = HttpContext.Items["ClientIp"] as string ?? "unknown";
-
-        var result = await _signInManager.PasswordSignInAsync(user.UserName ?? user.Email!, model.Password, model.RememberMe, lockoutOnFailure: true);
+        var result = await _signInManager.PasswordSignInAsync(user, model.Password, model.RememberMe, lockoutOnFailure: true);
         if (result.Succeeded)
         {
             IpBlockingMiddleware.RecordSuccess(ip);
-            user.LastLoginAt = DateTime.UtcNow;
-            await _userManager.UpdateAsync(user);
+            await RecordLoginAsync(user);
             return RedirectToLocal(returnUrl);
         }
 
-        IpBlockingMiddleware.RecordFailure(ip);
-
-        if (result.IsLockedOut)
+        if (result.RequiresTwoFactor)
         {
-            ModelState.AddModelError(string.Empty, "Cuenta bloqueada por muchos intentos. Espera 15 minutos.");
-            return View(model);
+            // The password was right: the second factor is checked on the next page.
+            IpBlockingMiddleware.RecordSuccess(ip);
+            return RedirectToAction(nameof(LoginWith2fa), new { returnUrl, model.RememberMe });
         }
 
-        ModelState.AddModelError(string.Empty, "Usuario o contraseña incorrectos.");
-        var newCaptcha = _captchaService.Generate();
-        ViewBag.CaptchaId = newCaptcha.id;
-        ViewBag.CaptchaSvg = newCaptcha.svg;
+        if (result.IsNotAllowed)
+        {
+            ModelState.AddModelError(string.Empty, "Debes confirmar tu correo antes de iniciar sesión. ¿No te llegó? Usa \"Reenviar confirmación\".");
+            return await ViewWithCaptchaAsync(model);
+        }
+
+        IpBlockingMiddleware.RecordFailure(ip);
+        ModelState.AddModelError(string.Empty, result.IsLockedOut
+            ? "Cuenta bloqueada por muchos intentos. Espera 15 minutos."
+            : "Usuario o contraseña incorrectos.");
+        return await ViewWithCaptchaAsync(model);
+    }
+
+    [HttpGet]
+    [AllowAnonymous]
+    public async Task<IActionResult> LoginWith2fa(bool rememberMe, string? returnUrl = null)
+    {
+        if (await _signInManager.GetTwoFactorAuthenticationUserAsync() is null)
+            return RedirectToAction(nameof(Login));
+        ViewData["ReturnUrl"] = returnUrl;
+        return View(new LoginWith2faViewModel { RememberMe = rememberMe });
+    }
+
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> LoginWith2fa(LoginWith2faViewModel model, string? returnUrl = null)
+    {
+        ViewData["ReturnUrl"] = returnUrl;
+        if (!ModelState.IsValid) return View(model);
+
+        var user = await _signInManager.GetTwoFactorAuthenticationUserAsync();
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        var code = model.Code.Replace(" ", string.Empty).Replace("-", string.Empty);
+        var result = await _signInManager.TwoFactorAuthenticatorSignInAsync(code, model.RememberMe, model.RememberMachine);
+        if (result.Succeeded)
+        {
+            await RecordLoginAsync(user);
+            return RedirectToLocal(returnUrl);
+        }
+
+        IpBlockingMiddleware.RecordFailure(HttpContext.Items["ClientIp"] as string ?? "unknown");
+        ModelState.AddModelError(string.Empty, result.IsLockedOut
+            ? "Cuenta bloqueada por muchos intentos. Espera 15 minutos."
+            : "Código inválido.");
         return View(model);
     }
 
     [HttpGet]
-    public IActionResult RefreshCaptcha()
+    [AllowAnonymous]
+    public async Task<IActionResult> RefreshCaptcha()
     {
-        var captcha = _captchaService.Generate();
+        var captcha = await _captchaService.GenerateAsync();
         return Json(new { id = captcha.id, svg = captcha.svg });
     }
 
     [HttpGet]
     [AllowAnonymous]
-    public IActionResult Register()
-    {
-        var captcha = _captchaService.Generate();
-        ViewBag.CaptchaId = captcha.id;
-        ViewBag.CaptchaSvg = captcha.svg;
-        return View();
-    }
+    public async Task<IActionResult> Register() => await ViewWithCaptchaAsync(new RegisterViewModel());
 
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
-        if (!ModelState.IsValid) return View(model);
+        if (!ModelState.IsValid) return await ViewWithCaptchaAsync(model);
 
-        if (!_captchaService.Validate(model.CaptchaId ?? "", model.CaptchaCode ?? ""))
+        if (!await _captchaService.ValidateAsync(model.CaptchaId, model.CaptchaCode))
         {
             ModelState.AddModelError(string.Empty, "Código captcha incorrecto.");
-            var captcha = _captchaService.Generate();
-            ViewBag.CaptchaId = captcha.id;
-            ViewBag.CaptchaSvg = captcha.svg;
-            return View(model);
+            return await ViewWithCaptchaAsync(model);
         }
 
         var user = new ApplicationUser
@@ -150,19 +180,8 @@ public class AccountController : Controller
         if (result.Succeeded)
         {
             await _userManager.AddToRoleAsync(user, "Citizen");
-            await _userManager.SetAuthenticationTokenAsync(user, "PasswordExpiration", "LastChanged", DateTime.UtcNow.ToString("O"));
-
-            var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-            var callbackUrl = Url.Action("ConfirmEmail", "Account", new { userId = user.Id, token }, Request.Scheme);
-            try
-            {
-                await _emailService.SendAsync(user.Email!, "Confirma tu cuenta en AfterQuake",
-                    $"<h2>Bienvenido a AfterQuake</h2><p>Haz clic <a href='{callbackUrl}'>aquí</a> para confirmar tu correo.</p>");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error al enviar correo de confirmación a {Email}", user.Email);
-            }
+            await PasswordExpiration.StampAsync(_userManager, user);
+            await SendConfirmationEmailAsync(user);
 
             TempData["SuccessMessage"] = "Cuenta creada exitosamente. Revisa tu correo para confirmar la cuenta antes de iniciar sesión.";
             return RedirectToAction(nameof(Login));
@@ -171,7 +190,7 @@ public class AccountController : Controller
         foreach (var error in result.Errors)
             ModelState.AddModelError(string.Empty, error.Description);
 
-        return View(model);
+        return await ViewWithCaptchaAsync(model);
     }
 
     [HttpGet]
@@ -186,7 +205,35 @@ public class AccountController : Controller
             return RedirectToAction(nameof(HomeController.Index), "Home");
 
         var result = await _userManager.ConfirmEmailAsync(user, token);
-        return View(result.Succeeded ? "ConfirmEmail" : "Error");
+        if (result.Succeeded)
+            return View("ConfirmEmail");
+
+        return View("Error", new ErrorViewModel
+        {
+            StatusCode = 400,
+            Title = "Enlace inválido o expirado",
+            Message = "No pudimos confirmar tu correo. Solicita un nuevo enlace desde \"Reenviar confirmación\"."
+        });
+    }
+
+    [HttpGet]
+    [AllowAnonymous]
+    public IActionResult ResendConfirmation() => View(new ForgotPasswordViewModel());
+
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResendConfirmation(ForgotPasswordViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+
+        var user = await _userManager.FindByEmailAsync(model.Email);
+        if (user is { EmailConfirmed: false, IsActive: true })
+            await SendConfirmationEmailAsync(user);
+
+        // Same answer whether or not the account exists.
+        ViewBag.Message = "Si la cuenta existe y no está confirmada, recibirás un nuevo enlace.";
+        return View(model);
     }
 
     [HttpPost]
@@ -198,6 +245,7 @@ public class AccountController : Controller
     }
 
     [HttpGet]
+    [AllowAnonymous]
     public IActionResult AccessDenied()
     {
         return View();
@@ -207,7 +255,7 @@ public class AccountController : Controller
     [AllowAnonymous]
     public IActionResult ForgotPassword()
     {
-        return View();
+        return View(new ForgotPasswordViewModel());
     }
 
     [HttpPost]
@@ -218,18 +266,18 @@ public class AccountController : Controller
         if (!ModelState.IsValid) return View(model);
 
         var user = await _userManager.FindByEmailAsync(model.Email);
-        if (user != null)
+        if (user is { IsActive: true })
         {
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-            var resetLink = Url.Action("ResetPassword", "Account", new { email = model.Email, token }, Request.Scheme);
+            var resetLink = Url.Action("ResetPassword", "Account", new { email = user.Email, token }, Request.Scheme)!;
             try
             {
                 await _emailService.SendAsync(user.Email!, "Recuperación de contraseña - AfterQuake",
-                    $"<h2>Recupera tu contraseña</h2><p>Haz clic <a href='{resetLink}'>aquí</a> para restablecer tu contraseña.</p>");
+                    $"<h2>Recupera tu contraseña</h2><p>Haz clic <a href=\"{HtmlEncoder.Default.Encode(resetLink)}\">aquí</a> para restablecer tu contraseña.</p>");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error al enviar correo de recuperación a {Email}", user.Email);
+                _logger.LogError(ex, "Error al enviar correo de recuperación a {UserId}", user.Id);
             }
         }
 
@@ -255,19 +303,21 @@ public class AccountController : Controller
         var user = await _userManager.FindByEmailAsync(model.Email);
         if (user == null)
         {
-            ModelState.AddModelError(string.Empty, "Usuario no encontrado.");
+            // Do not reveal whether the account exists.
+            ModelState.AddModelError(string.Empty, "El enlace no es válido o ha expirado.");
             return View(model);
         }
 
         var result = await _userManager.ResetPasswordAsync(user, model.Token, model.Password);
         if (result.Succeeded)
         {
-            ViewBag.Message = "Contraseña restablecida exitosamente.";
-            return View(model);
+            await PasswordExpiration.StampAsync(_userManager, user);
+            TempData["SuccessMessage"] = "Contraseña restablecida exitosamente. Ya puedes iniciar sesión.";
+            return RedirectToAction(nameof(Login));
         }
 
         foreach (var error in result.Errors)
-            ModelState.AddModelError(string.Empty, error.Description);
+            ModelState.AddModelError(string.Empty, error.Code == "InvalidToken" ? "El enlace no es válido o ha expirado." : error.Description);
 
         return View(model);
     }
@@ -279,19 +329,7 @@ public class AccountController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction(nameof(Login));
 
-        var twoFactorEnabled = await _userManager.GetTwoFactorEnabledAsync(user);
-
-        var model = new ProfileViewModel
-        {
-            FullName = user.FullName ?? "",
-            Email = user.Email ?? "",
-            DocumentId = user.DocumentId,
-            EmergencyContact = user.EmergencyContact,
-            PreferredLanguage = user.PreferredLanguage ?? "es",
-            TwoFactorEnabled = twoFactorEnabled,
-            PasswordExpired = HttpContext.Request.Query["expired"] == "true"
-        };
-        return View(model);
+        return View(await BuildProfileAsync(user));
     }
 
     [HttpPost]
@@ -299,15 +337,23 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Profile(ProfileViewModel model)
     {
-        if (!ModelState.IsValid) return View(model);
-
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return RedirectToAction(nameof(Login));
+
+        if (!ModelState.IsValid)
+        {
+            var current = await BuildProfileAsync(user);
+            model.Email = current.Email;
+            model.TwoFactorEnabled = current.TwoFactorEnabled;
+            model.PasswordExpired = current.PasswordExpired;
+            return View(model);
+        }
 
         user.FullName = model.FullName;
         user.DocumentId = model.DocumentId;
         user.EmergencyContact = model.EmergencyContact;
-        user.PreferredLanguage = model.PreferredLanguage;
+        if (model.PreferredLanguage is "es" or "en")
+            user.PreferredLanguage = model.PreferredLanguage;
 
         var result = await _userManager.UpdateAsync(user);
         if (result.Succeeded)
@@ -325,30 +371,76 @@ public class AccountController : Controller
     [HttpPost]
     [Authorize]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ChangePassword(string currentPassword, string newPassword, string confirmNewPassword)
+    public async Task<IActionResult> ChangePassword(string? currentPassword, string? newPassword, string? confirmNewPassword)
     {
+        if (string.IsNullOrEmpty(currentPassword) || string.IsNullOrEmpty(newPassword))
+        {
+            TempData["ErrorMessage"] = "Completa la contraseña actual y la nueva.";
+            return RedirectToAction(nameof(Profile));
+        }
         if (newPassword != confirmNewPassword)
         {
             TempData["ErrorMessage"] = "Las contraseñas no coinciden.";
-            return RedirectToAction(nameof(Profile), new { expired = true });
-        }
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 12)
-        {
-            TempData["ErrorMessage"] = "La nueva contraseña debe tener al menos 12 caracteres.";
-            return RedirectToAction(nameof(Profile), new { expired = true });
+            return RedirectToAction(nameof(Profile));
         }
         var user = await _userManager.GetUserAsync(User);
-        if (user == null) return NotFound();
+        if (user == null) return RedirectToAction(nameof(Login));
         var result = await _userManager.ChangePasswordAsync(user, currentPassword, newPassword);
         if (result.Succeeded)
         {
-            await _userManager.SetAuthenticationTokenAsync(user, "PasswordExpiration", "LastChanged", DateTime.UtcNow.ToString("O"));
+            await PasswordExpiration.StampAsync(_userManager, user);
+            // The security stamp changed: re-issue the cookie or the user is logged out soon.
+            await _signInManager.RefreshSignInAsync(user);
             TempData["SuccessMessage"] = "Contraseña cambiada exitosamente.";
             return RedirectToAction(nameof(Profile));
         }
-        var errors = string.Join(" ", result.Errors.Select(e => e.Description));
-        TempData["ErrorMessage"] = errors;
-        return RedirectToAction(nameof(Profile), new { expired = true });
+        TempData["ErrorMessage"] = string.Join(" ", result.Errors.Select(e => e.Description));
+        return RedirectToAction(nameof(Profile));
+    }
+
+    private async Task<ProfileViewModel> BuildProfileAsync(ApplicationUser user) => new()
+    {
+        FullName = user.FullName ?? "",
+        Email = user.Email ?? "",
+        DocumentId = user.DocumentId,
+        EmergencyContact = user.EmergencyContact,
+        PreferredLanguage = user.PreferredLanguage ?? "es",
+        TwoFactorEnabled = await _userManager.GetTwoFactorEnabledAsync(user),
+        PasswordExpired = await PasswordExpiration.IsExpiredAsync(_userManager, user)
+    };
+
+    private async Task RecordLoginAsync(ApplicationUser user)
+    {
+        user.LastLoginAt = DateTime.UtcNow;
+        await _userManager.UpdateAsync(user);
+    }
+
+    private async Task SendConfirmationEmailAsync(ApplicationUser user)
+    {
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+        var callbackUrl = Url.Action("ConfirmEmail", "Account", new { userId = user.Id, token }, Request.Scheme)!;
+        try
+        {
+            await _emailService.SendAsync(user.Email!, "Confirma tu cuenta en AfterQuake",
+                $"<h2>Bienvenido a AfterQuake</h2><p>Haz clic <a href=\"{HtmlEncoder.Default.Encode(callbackUrl)}\">aquí</a> para confirmar tu correo.</p>");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al enviar correo de confirmación a {UserId}", user.Id);
+        }
+    }
+
+    private async Task<IActionResult> ViewWithCaptchaAsync(object model)
+    {
+        var captcha = await _captchaService.GenerateAsync();
+        ViewBag.CaptchaId = captcha.id;
+        ViewBag.CaptchaSvg = captcha.svg;
+        // Never echo the captcha answer or the password back into the form.
+        ModelState.Remove("CaptchaCode");
+        ModelState.Remove("CaptchaId");
+        ModelState.Remove("Password");
+        ModelState.Remove("ConfirmPassword");
+        return View(model);
     }
 
     private IActionResult RedirectToLocal(string? returnUrl)
@@ -361,37 +453,75 @@ public class AccountController : Controller
 
 public class LoginViewModel
 {
+    [Required(ErrorMessage = "Ingresa tu correo.")]
+    [EmailAddress(ErrorMessage = "Correo inválido.")]
     public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Ingresa tu contraseña.")]
     public string Password { get; set; } = string.Empty;
+
     public bool RememberMe { get; set; }
     public string? CaptchaId { get; set; }
     public string? CaptchaCode { get; set; }
 }
 
+public class LoginWith2faViewModel
+{
+    [Required(ErrorMessage = "Ingresa el código de tu aplicación autenticadora.")]
+    [StringLength(7, MinimumLength = 6, ErrorMessage = "El código tiene 6 dígitos.")]
+    public string Code { get; set; } = string.Empty;
+
+    public bool RememberMe { get; set; }
+    public bool RememberMachine { get; set; }
+}
+
 public class RegisterViewModel
 {
+    [Required(ErrorMessage = "Ingresa tu correo.")]
+    [EmailAddress(ErrorMessage = "Correo inválido.")]
+    [StringLength(256)]
     public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Ingresa una contraseña.")]
+    [StringLength(128, MinimumLength = 12, ErrorMessage = "La contraseña debe tener al menos 12 caracteres.")]
     public string Password { get; set; } = string.Empty;
+
+    [Compare(nameof(Password), ErrorMessage = "Las contraseñas no coinciden.")]
     public string ConfirmPassword { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Ingresa tu nombre.")]
+    [StringLength(200, ErrorMessage = "Nombre demasiado largo.")]
     public string FullName { get; set; } = string.Empty;
+
+    [StringLength(20, ErrorMessage = "Documento demasiado largo.")]
     public string? DocumentId { get; set; }
+
+    [StringLength(50, ErrorMessage = "Contacto demasiado largo.")]
     public string? EmergencyContact { get; set; }
+
     public string? CaptchaId { get; set; }
     public string? CaptchaCode { get; set; }
 }
 
 public class ForgotPasswordViewModel
 {
+    [Required(ErrorMessage = "Ingresa tu correo.")]
+    [EmailAddress(ErrorMessage = "Correo inválido.")]
     public string Email { get; set; } = string.Empty;
 }
 
 public class ResetPasswordViewModel
 {
+    [Required]
     public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "El enlace no es válido o ha expirado.")]
     public string Token { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Ingresa una contraseña.")]
+    [StringLength(128, MinimumLength = 12, ErrorMessage = "La contraseña debe tener al menos 12 caracteres.")]
     public string Password { get; set; } = string.Empty;
+
+    [Compare(nameof(Password), ErrorMessage = "Las contraseñas no coinciden.")]
     public string ConfirmPassword { get; set; } = string.Empty;
 }
-
-
-

@@ -17,7 +17,7 @@ public class LocalizationService : ILocalizationService
     private static readonly ConcurrentDictionary<string, string> _es = new();
     private static readonly ConcurrentDictionary<string, string> _en = new();
 
-    private static readonly string _defaultCulture = "es-ES";
+    private static readonly string _defaultCulture = "es-DO";
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public LocalizationService(IHttpContextAccessor httpContextAccessor)

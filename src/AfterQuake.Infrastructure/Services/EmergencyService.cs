@@ -34,8 +34,8 @@ public class EmergencyService : IEmergencyService
     public async Task<IReadOnlyList<EmergencyReportDto>> GetActiveAsync()
     {
         var repo = _uow.Repository<EmergencyReport>();
-        var entities = await repo.FindAsync(e => e.IsActive);
-        return entities.OrderByDescending(e => e.ReportedAt).Select(MapToDto).ToList();
+        var entities = await repo.Query().Where(e => e.IsActive).OrderByDescending(e => e.ReportedAt).ToListAsync();
+        return entities.Select(MapToDto).ToList();
     }
 
     public async Task<EmergencyReportDto> CreateAsync(CreateEmergencyReportDto dto, string? userId = null)
@@ -51,6 +51,7 @@ public class EmergencyService : IEmergencyService
             AffectedPeople = dto.AffectedPeople,
             RequiresImmediateRescue = dto.RequiresImmediateRescue,
             ReporterPhone = dto.ReporterPhone,
+            Severity = dto.RequiresImmediateRescue ? Domain.Enumerations.EmergencySeverity.Critical : Domain.Enumerations.EmergencySeverity.Medium,
             UserId = userId
         };
 
@@ -71,6 +72,8 @@ public class EmergencyService : IEmergencyService
         if (entity is not null)
         {
             entity.IsActive = false;
+            // Status drives the SLA report and the CSV export; it was left as Pending.
+            entity.Status = Domain.Enumerations.EmergencyStatus.Resolved;
             entity.ResolvedAt = DateTime.UtcNow;
             entity.ResolutionNotes = resolutionNotes;
             await repo.UpdateAsync(entity);

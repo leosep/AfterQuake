@@ -70,13 +70,13 @@
                         <p class="text-xs text-gray-500">Agua, luz, gas, vías</p>
                     </div>
                 </a>
-                <a href="/Admin/Users" class="flex items-center gap-3 p-3 bg-purple-50 rounded-xl hover:bg-purple-100 transition-colors no-underline">
+                <a href="/Admin/KpiDashboard" class="flex items-center gap-3 p-3 bg-purple-50 rounded-xl hover:bg-purple-100 transition-colors no-underline">
                     <div class="w-10 h-10 bg-purple-100 text-purple-600 rounded-lg flex items-center justify-center">
-                        <i class="bi bi-people"></i>
+                        <i class="bi bi-graph-up"></i>
                     </div>
                     <div>
-                        <p class="font-medium text-gray-800 text-sm">Gestionar usuarios</p>
-                        <p class="text-xs text-gray-500">Ver y administrar cuentas</p>
+                        <p class="font-medium text-gray-800 text-sm">KPIs y exportaciones</p>
+                        <p class="text-xs text-gray-500">Tiempos de respuesta, CSV</p>
                     </div>
                 </a>
                 <a href="/Admin/AuditLogs" class="flex items-center gap-3 p-3 bg-purple-50 rounded-xl hover:bg-purple-100 transition-colors no-underline">
@@ -103,7 +103,7 @@
                         <div class="flex items-start gap-2 p-2 bg-red-50 rounded-lg">
                             <span class="badge status-critical mt-0.5">Urgente</span>
                             <div class="flex-1 min-w-0">
-                                <p class="text-sm font-medium text-gray-800">@req.RequestTypeName</p>
+                                <p class="text-sm font-medium text-gray-800">@req.RequestType.ToLabel()</p>
                                 <p class="text-xs text-gray-500 truncate">@req.RequesterName - @req.ZoneCode</p>
                             </div>
                         </div>

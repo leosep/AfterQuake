@@ -10,6 +10,7 @@ public class FileUploadService : IFileUploadService
 {
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
     private const long MaxFileSize = 5 * 1024 * 1024;
+    private const int MaxSourceDimension = 12_000;
     private const int MaxWidth = 800;
     private const int ThumbnailSize = 150;
 
@@ -17,42 +18,65 @@ public class FileUploadService : IFileUploadService
 
     public FileUploadService(IWebHostEnvironment env)
     {
-        _uploadsPath = Path.GetFullPath(Path.Combine(env.WebRootPath, "uploads", "photos"));
+        var webRoot = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
+        _uploadsPath = Path.GetFullPath(Path.Combine(webRoot, "uploads", "photos"));
         Directory.CreateDirectory(_uploadsPath);
     }
 
+    /// <exception cref="InvalidOperationException">The file is not an acceptable image.</exception>
     public async Task<string> UploadAsync(Stream fileStream, string fileName)
     {
         var ext = Path.GetExtension(fileName);
         if (!AllowedExtensions.Contains(ext))
-            throw new InvalidOperationException($"File type '{ext}' is not allowed.");
+            throw new InvalidOperationException("Formato no permitido. Usa JPG, PNG o WEBP.");
 
-        if (fileStream.Length > MaxFileSize)
-            throw new InvalidOperationException("File size exceeds the maximum allowed size of 5MB.");
+        if (fileStream.CanSeek && fileStream.Length > MaxFileSize)
+            throw new InvalidOperationException("La imagen supera el tamaño máximo de 5 MB.");
 
-        fileStream.Position = 0;
+        if (fileStream.CanSeek)
+            fileStream.Position = 0;
 
-        using var image = await Image.LoadAsync(fileStream);
-
-        if (image.Width > MaxWidth)
+        Image image;
+        try
         {
-            var ratio = (double)MaxWidth / image.Width;
-            image.Mutate(x => x.Resize(MaxWidth, (int)(image.Height * ratio)));
+            // Check the header first: a tiny file can declare gigantic dimensions and
+            // exhaust memory when decoded.
+            var info = await Image.IdentifyAsync(fileStream);
+            if (info.Width > MaxSourceDimension || info.Height > MaxSourceDimension)
+                throw new InvalidOperationException("La imagen es demasiado grande.");
+            fileStream.Position = 0;
+            image = await Image.LoadAsync(fileStream);
+        }
+        catch (Exception ex) when (ex is UnknownImageFormatException or InvalidImageContentException or NotSupportedException)
+        {
+            throw new InvalidOperationException("El archivo no es una imagen válida.", ex);
         }
 
-        var uniqueName = $"{Guid.NewGuid()}.jpg";
-        var filePath = Path.Combine(_uploadsPath, uniqueName);
-
-        await image.SaveAsJpegAsync(filePath, new JpegEncoder { Quality = 75 });
-
-        var thumbnailName = $"thumb_{uniqueName}";
-        var thumbnailPath = Path.Combine(_uploadsPath, thumbnailName);
-        using (var thumbnail = image.Clone(ctx => ctx.Resize(ThumbnailSize, ThumbnailSize)))
+        using (image)
         {
-            await thumbnail.SaveAsJpegAsync(thumbnailPath, new JpegEncoder { Quality = 75 });
-        }
+            // Apply the camera rotation, then drop all metadata: EXIF can include the GPS
+            // position where the photo was taken, which must not be published.
+            image.Mutate(x => x.AutoOrient());
+            image.Metadata.ExifProfile = null;
+            image.Metadata.IptcProfile = null;
+            image.Metadata.XmpProfile = null;
 
-        return $"/uploads/photos/{uniqueName}";
+            if (image.Width > MaxWidth)
+            {
+                var ratio = (double)MaxWidth / image.Width;
+                image.Mutate(x => x.Resize(MaxWidth, Math.Max(1, (int)(image.Height * ratio))));
+            }
+
+            var uniqueName = $"{Guid.NewGuid()}.jpg";
+            await image.SaveAsJpegAsync(Path.Combine(_uploadsPath, uniqueName), new JpegEncoder { Quality = 75 });
+
+            using (var thumbnail = image.Clone(ctx => ctx.Resize(new ResizeOptions { Size = new Size(ThumbnailSize, ThumbnailSize), Mode = ResizeMode.Crop })))
+            {
+                await thumbnail.SaveAsJpegAsync(Path.Combine(_uploadsPath, $"thumb_{uniqueName}"), new JpegEncoder { Quality = 75 });
+            }
+
+            return $"/uploads/photos/{uniqueName}";
+        }
     }
 
     public Task<bool> DeleteAsync(string relativePath)
@@ -63,7 +87,7 @@ public class FileUploadService : IFileUploadService
         var fileName = Path.GetFileName(relativePath);
         var fullPath = Path.GetFullPath(Path.Combine(_uploadsPath, fileName));
 
-        if (!fullPath.StartsWith(_uploadsPath, StringComparison.OrdinalIgnoreCase))
+        if (!fullPath.StartsWith(_uploadsPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             return Task.FromResult(false);
 
         var thumbnailPath = Path.Combine(_uploadsPath, $"thumb_{fileName}");

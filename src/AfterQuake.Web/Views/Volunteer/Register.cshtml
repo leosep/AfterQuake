@@ -1,0 +1,62 @@
+@model RegisterVolunteerDto
+@{
+    ViewData["Title"] = "Registrarme como voluntario";
+    var inputClass = "w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500";
+}
+
+<div class="max-w-2xl mx-auto px-4 py-6">
+    <div class="flex items-center gap-3 mb-6">
+        <div class="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-xl flex items-center justify-center">
+            <i class="bi bi-heart-fill text-2xl"></i>
+        </div>
+        <div>
+            <h1 class="text-xl font-bold text-gray-900">Registrarme como voluntario</h1>
+            <p class="text-sm text-gray-500">Cuéntanos cómo puedes ayudar y dónde estás.</p>
+        </div>
+    </div>
+
+    <form asp-action="Register" method="post" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-4">
+        <div asp-validation-summary="All" class="text-red-600 text-sm"></div>
+
+        <div>
+            <label asp-for="Skills" class="block text-sm font-medium text-gray-700 mb-1">Habilidades *</label>
+            <input asp-for="Skills" required maxlength="1000" class="@inputClass" placeholder="Primeros auxilios, logística, conducción..." />
+            <p class="text-xs text-gray-500 mt-1">Sepáralas con comas.</p>
+        </div>
+        <div>
+            <label asp-for="Certifications" class="block text-sm font-medium text-gray-700 mb-1">Certificaciones</label>
+            <input asp-for="Certifications" maxlength="1000" class="@inputClass" placeholder="Ej.: Paramédico, Cruz Roja" />
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label asp-for="ZoneCode" class="block text-sm font-medium text-gray-700 mb-1">Sector / zona</label>
+                <input asp-for="ZoneCode" maxlength="50" class="@inputClass" />
+            </div>
+            <div>
+                <label asp-for="MaxHoursPerDay" class="block text-sm font-medium text-gray-700 mb-1">Horas por día</label>
+                <input asp-for="MaxHoursPerDay" type="number" min="1" max="24" class="@inputClass" />
+            </div>
+        </div>
+        <div>
+            <label asp-for="Notes" class="block text-sm font-medium text-gray-700 mb-1">Notas</label>
+            <textarea asp-for="Notes" rows="2" maxlength="2000" class="@inputClass" placeholder="Disponibilidad, vehículo, idiomas..."></textarea>
+        </div>
+        <input asp-for="Latitude" type="hidden" id="vol-lat" />
+        <input asp-for="Longitude" type="hidden" id="vol-lng" />
+
+        <button type="submit" class="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold tap-target hover:bg-indigo-700">
+            <i class="bi bi-check-circle-fill"></i> Registrarme
+        </button>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                document.getElementById('vol-lat').value = pos.coords.latitude;
+                document.getElementById('vol-lng').value = pos.coords.longitude;
+            }, function () { }, { timeout: 10000 });
+        }
+    </script>
+}

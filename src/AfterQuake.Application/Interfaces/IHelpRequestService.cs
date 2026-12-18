@@ -9,7 +9,8 @@ public interface IHelpRequestService
     Task<IReadOnlyList<HelpRequestDto>> GetPendingAsync();
     Task<IReadOnlyList<HelpRequestDto>> GetUrgentAsync();
     Task<HelpRequestDto> CreateAsync(CreateHelpRequestDto dto, string? userId = null);
-    Task AssignAsync(Guid id, Guid volunteerId);
+    /// <returns>false if the request or the volunteer does not exist.</returns>
+    Task<bool> AssignAsync(Guid id, Guid volunteerId);
     Task ResolveAsync(Guid id, string? notes);
     Task<int> GetPendingCountAsync();
 }

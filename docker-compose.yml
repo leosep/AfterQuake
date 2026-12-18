@@ -34,6 +34,7 @@ services:
     environment:
       - ConnectionStrings__DefaultConnection=${DB_CONNECTION}
       - ConnectionStrings__Redis=redis:6379
+      - Redis__Enabled=true
       - ASPNETCORE_ENVIRONMENT=Development
       - Jwt__Key=${JWT_KEY}
     depends_on:

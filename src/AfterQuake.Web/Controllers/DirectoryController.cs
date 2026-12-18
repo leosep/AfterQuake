@@ -20,8 +20,9 @@ public class DirectoryController : Controller
 
     public async Task<IActionResult> ServiceStatus()
     {
-        var repo = _uow.Repository<ServiceStatus>();
-        var statuses = await repo.GetAllAsync();
+        var statuses = await _uow.Repository<ServiceStatus>().Query()
+            .OrderBy(s => s.ServiceType).ThenBy(s => s.ZoneCode)
+            .ToListAsync();
         return View(statuses);
     }
 }

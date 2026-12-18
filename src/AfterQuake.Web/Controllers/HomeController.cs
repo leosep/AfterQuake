@@ -29,17 +29,15 @@ public class HomeController : Controller
         return View(dashboard);
     }
 
-    [HttpGet]
-    public IActionResult EmergencyNumbers()
-    {
-        return PartialView("_EmergencyNumbers");
-    }
-
     public async Task<IActionResult> Communications()
     {
         var repo = _uow.Repository<OfficialCommunication>();
-        var items = await repo.FindAsync(c => c.Status == CommunicationStatus.Published);
-        return View(items.OrderByDescending(c => c.PublishedAt).ToList());
+        var items = await repo.Query()
+            .Where(c => c.Status == CommunicationStatus.Published)
+            .OrderByDescending(c => c.PublishedAt)
+            .Take(100)
+            .ToListAsync();
+        return View(items);
     }
 
     public IActionResult Privacy() => View();
@@ -50,8 +48,13 @@ public class HomeController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Sos(CreateEmergencyReportDto dto)
     {
-        if (!ModelState.IsValid) return BadRequest(ModelState);
-        var result = await _emergencyService.CreateAsync(dto);
+        if (!ModelState.IsValid)
+        {
+            // Send the user to the full form instead of a raw 400 page.
+            TempData["ErrorMessage"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct());
+            return RedirectToAction("Report", "Emergency");
+        }
+        await _emergencyService.CreateAsync(dto, User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
         TempData["SuccessMessage"] = "Emergencia reportada exitosamente. La ayuda está en camino.";
         return RedirectToAction(nameof(Index));
     }

@@ -52,7 +52,32 @@ public class ReportFoundDto
     public string? FoundByPhone { get; set; }
     public double? FoundLatitude { get; set; }
     public double? FoundLongitude { get; set; }
+    public string? FoundAddress { get; set; }
     public string? FoundNotes { get; set; }
+}
+
+/// <summary>"Estoy a salvo": a person reporting themself as safe.</summary>
+public class MarkSafeDto
+{
+    public string? FullName { get; set; }
+    public string? ZoneCode { get; set; }
+    public string? Address { get; set; }
+    public string? ContactPhone { get; set; }
+    public string? Message { get; set; }
+}
+
+public class RegisterHospitalPatientDto
+{
+    public string? HospitalName { get; set; }
+    public string? HospitalContact { get; set; }
+    public string? EstimatedAge { get; set; }
+    public string? Gender { get; set; }
+    public string? PhysicalDescription { get; set; }
+    public string? Clothing { get; set; }
+    public string? DistinctiveMarks { get; set; }
+    public string? MedicalCondition { get; set; }
+    public string? ZoneCode { get; set; }
+    public string? Notes { get; set; }
 }
 
 public class PersonSearchDto

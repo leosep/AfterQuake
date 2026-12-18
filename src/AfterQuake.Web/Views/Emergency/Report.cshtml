@@ -12,8 +12,8 @@
             <p class="text-red-200 text-sm mt-1">Describe la situación para que podamos enviar ayuda</p>
         </div>
 
-        <form asp-action="Report" method="post" class="bg-white rounded-2xl p-6 shadow-xl">
-            <div asp-validation-summary="ModelOnly" class="text-red-600 text-sm mb-4"></div>
+        <form id="report-form" asp-action="Report" method="post" class="bg-white rounded-2xl p-6 shadow-xl">
+            <div asp-validation-summary="All" class="text-red-600 text-sm mb-4"></div>
 
             <div class="space-y-4">
                 <div>
@@ -21,19 +21,19 @@
                     <select asp-for="EmergencyType" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500 tap-target">
                         @foreach (var type in Enum.GetValues<EmergencyType>())
                         {
-                            <option value="@type">@type.ToString()</option>
+                            <option value="@type">@type.ToLabel()</option>
                         }
                     </select>
                 </div>
 
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
-                    <textarea asp-for="Description" rows="3" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500" placeholder="Describe lo que está pasando..."></textarea>
+                    <textarea asp-for="Description" rows="3" maxlength="2000" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500" placeholder="Describe lo que está pasando..."></textarea>
                 </div>
 
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Personas afectadas</label>
-                    <input asp-for="AffectedPeople" type="number" min="1" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500" />
+                    <input asp-for="AffectedPeople" type="number" min="0" max="100000" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500" />
                 </div>
 
                 <div>
@@ -45,7 +45,18 @@
 
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Tu teléfono de contacto</label>
-                    <input asp-for="ReporterPhone" type="tel" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500" placeholder="+1 809 555 1234" />
+                    <input asp-for="ReporterPhone" type="tel" maxlength="20" autocomplete="tel" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500" placeholder="+1 809 555 1234" />
+                </div>
+
+                <div>
+                    <label asp-for="Address" class="block text-sm font-medium text-gray-700 mb-1">Dirección o referencia</label>
+                    <input asp-for="Address" maxlength="500" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500" placeholder="Calle, número, sector, punto de referencia" />
+                    <p class="text-xs text-gray-500 mt-1">Obligatoria si no compartes tu ubicación GPS.</p>
+                </div>
+
+                <div>
+                    <label asp-for="ZoneCode" class="block text-sm font-medium text-gray-700 mb-1">Sector / zona (opcional)</label>
+                    <input asp-for="ZoneCode" maxlength="50" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base focus:ring-2 focus:ring-red-500 focus:border-red-500" placeholder="Ej.: Gazcue" />
                 </div>
 
                 <input asp-for="Latitude" type="hidden" id="report-lat" />
@@ -78,7 +89,9 @@
 
 @section Scripts {
     <script>
-        let locationCaptured = false;
+        // Coordinates kept from a previous submission (the form was shown again with errors).
+        let locationCaptured = parseFloat(document.getElementById('report-lat').value) !== 0 &&
+            !isNaN(parseFloat(document.getElementById('report-lat').value));
 
         if (navigator.geolocation) {
             navigator.geolocation.getCurrentPosition(
@@ -88,7 +101,7 @@
                     locationCaptured = true;
                 },
                 () => {
-                    document.getElementById('location-error').classList.remove('hidden');
+                    if (!locationCaptured) document.getElementById('location-error').classList.remove('hidden');
                 },
                 { enableHighAccuracy: true, timeout: 10000 }
             );
@@ -108,10 +121,17 @@
             }
         });
 
-        document.querySelector('form').addEventListener('submit', function(e) {
-            if (!locationCaptured && !document.getElementById('no-gps-checkbox').checked) {
+        document.getElementById('report-form').addEventListener('submit', function(e) {
+            var address = document.getElementById('Address').value.trim();
+            if (!locationCaptured && !document.getElementById('no-gps-checkbox').checked && !address) {
                 e.preventDefault();
                 document.getElementById('location-error').classList.remove('hidden');
+                return;
+            }
+            if (!locationCaptured && !address) {
+                e.preventDefault();
+                document.getElementById('location-error').classList.remove('hidden');
+                document.getElementById('Address').focus();
                 return;
             }
 

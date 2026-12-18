@@ -19,6 +19,8 @@ RUN dotnet publish "AfterQuake.Web.csproj" -c Release -o /app/publish
 
 FROM base AS final
 WORKDIR /app
+# The HEALTHCHECK below uses curl, which the aspnet base image does not include.
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY --from=publish /app/publish .
 RUN mkdir -p /app/wwwroot/uploads/photos && chmod 777 /app/wwwroot/uploads/photos
 ENV ASPNETCORE_URLS=http://+:80

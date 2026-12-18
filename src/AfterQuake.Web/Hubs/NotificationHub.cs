@@ -6,22 +6,23 @@ namespace AfterQuake.Web.Hubs;
 [Authorize]
 public class NotificationHub : Hub
 {
-    public async Task JoinGroup(string groupName)
-    {
-        await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
-    }
+    // Clients may join public topic groups only. Joining "user_<id>" would have let anyone
+    // read another user's private notifications.
+    public Task JoinGroup(string groupName) =>
+        IsJoinable(groupName) ? Groups.AddToGroupAsync(Context.ConnectionId, groupName) : Task.CompletedTask;
 
-    public async Task LeaveGroup(string groupName)
-    {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
-    }
+    public Task LeaveGroup(string groupName) =>
+        IsJoinable(groupName) ? Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName) : Task.CompletedTask;
 
     public override async Task OnConnectedAsync()
     {
-        if (Context.User?.Identity?.IsAuthenticated == true)
-        {
+        if (!string.IsNullOrEmpty(Context.UserIdentifier))
             await Groups.AddToGroupAsync(Context.ConnectionId, $"user_{Context.UserIdentifier}");
-        }
         await base.OnConnectedAsync();
     }
+
+    private static bool IsJoinable(string? groupName) =>
+        !string.IsNullOrWhiteSpace(groupName) && groupName.Length <= 60 &&
+        !groupName.StartsWith("user_", StringComparison.OrdinalIgnoreCase) &&
+        !groupName.Equals("responders", StringComparison.OrdinalIgnoreCase);
 }

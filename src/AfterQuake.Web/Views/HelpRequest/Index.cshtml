@@ -4,7 +4,7 @@
 }
 
 <div class="max-w-7xl mx-auto px-4 py-6">
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap gap-3 items-center justify-between mb-6">
         <h1 class="text-xl font-bold text-gray-900 flex items-center gap-2">
             <i class="bi bi-hand-index-thumb text-blue-500"></i>
             Solicitudes de Ayuda
@@ -34,7 +34,7 @@
                         </div>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center gap-2 mb-1 flex-wrap">
-                                <span class="font-semibold text-gray-900 text-sm">@request.RequestTypeName</span>
+                                <span class="font-semibold text-gray-900 text-sm">@request.RequestType.ToLabel()</span>
                                 @if (request.IsUrgent)
                                 {
                                     <span class="badge status-critical">Urgente</span>
@@ -43,7 +43,7 @@
                                     @(request.Status == HelpRequestStatus.Pending ? "status-pending" :
                                       request.Status == HelpRequestStatus.Assigned ? "status-assigned" :
                                       request.Status == HelpRequestStatus.Resolved ? "status-resolved" : "status-critical")">
-                                    @request.StatusName
+                                    @request.Status.ToLabel()
                                 </span>
                             </div>
                             @if (!string.IsNullOrEmpty(request.Description))
@@ -52,12 +52,15 @@
                             }
                             <div class="flex items-center gap-3 mt-2 text-xs text-gray-400 flex-wrap">
                                 <span><i class="bi bi-people"></i> @request.PeopleCount personas</span>
-                                <span><i class="bi bi-geo-alt"></i> @request.ZoneCode</span>
+                                @if (!string.IsNullOrEmpty(request.ZoneCode) || !string.IsNullOrEmpty(request.Address))
+                                {
+                                    <span><i class="bi bi-geo-alt"></i> @(string.IsNullOrEmpty(request.Address) ? request.ZoneCode : request.Address)</span>
+                                }
                                 @if (!string.IsNullOrEmpty(request.RequesterName))
                                 {
                                     <span><i class="bi bi-person"></i> @request.RequesterName</span>
                                 }
-                                <span><i class="bi bi-clock"></i> @request.RequestedAt.ToString("g")</span>
+                                <span><i class="bi bi-clock"></i> @request.RequestedAt.ToLocalString()</span>
                             </div>
                         </div>
                         @if (!string.IsNullOrEmpty(request.RequesterPhone))
@@ -65,6 +68,15 @@
                             <a href="tel:@request.RequesterPhone" class="tap-target w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center hover:bg-blue-100 no-underline">
                                 <i class="bi bi-telephone-fill text-xl"></i>
                             </a>
+                        }
+                        @if (User.IsAdmin() && request.Status != HelpRequestStatus.Resolved && request.Status != HelpRequestStatus.Cancelled)
+                        {
+                            <form asp-action="Resolve" asp-route-id="@request.Id" method="post"
+                                  onsubmit="return confirm('¿Marcar esta solicitud como resuelta?');">
+                                <button type="submit" class="tap-target px-3 py-2 bg-green-50 text-green-700 rounded-xl text-sm font-medium hover:bg-green-100">
+                                    <i class="bi bi-check2-circle"></i> Resolver
+                                </button>
+                            </form>
                         }
                     </div>
                 </div>

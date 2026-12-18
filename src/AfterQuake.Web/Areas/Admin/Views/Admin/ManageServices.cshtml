@@ -1,0 +1,78 @@
+@model UpdateServiceStatusDto
+@{
+    ViewData["Title"] = "Estado de servicios";
+    var statuses = ViewBag.Statuses as List<ServiceStatus> ?? new();
+    var inputClass = "w-full rounded-xl border-gray-300 border px-4 py-3 text-base";
+}
+
+<div class="max-w-5xl mx-auto px-4 py-6">
+    <h1 class="text-xl font-bold text-gray-900 flex items-center gap-2 mb-6">
+        <i class="bi bi-lightning text-blue-500"></i> Estado de servicios
+    </h1>
+
+    <form asp-area="Admin" asp-controller="Admin" asp-action="UpdateServiceStatus" method="post"
+          class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+        <div asp-validation-summary="All" class="text-red-600 text-sm sm:col-span-2"></div>
+        <div>
+            <label asp-for="ServiceType" class="block text-sm font-medium text-gray-700 mb-1">Servicio</label>
+            <select asp-for="ServiceType" class="@inputClass">
+                @foreach (var type in Enum.GetValues<ServiceType>())
+                {
+                    <option value="@type">@type.ToLabel()</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label asp-for="StatusType" class="block text-sm font-medium text-gray-700 mb-1">Estado</label>
+            <select asp-for="StatusType" class="@inputClass">
+                @foreach (var status in Enum.GetValues<ServiceStatusType>())
+                {
+                    <option value="@status">@status.ToLabel()</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label asp-for="ZoneCode" class="block text-sm font-medium text-gray-700 mb-1">Zona (vacío = general)</label>
+            <input asp-for="ZoneCode" maxlength="50" class="@inputClass" />
+        </div>
+        <div>
+            <label asp-for="Description" class="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
+            <input asp-for="Description" maxlength="2000" class="@inputClass" />
+        </div>
+        <div class="sm:col-span-2">
+            <button type="submit" class="bg-blue-600 text-white px-6 py-3 rounded-xl font-medium hover:bg-blue-700">Guardar estado</button>
+        </div>
+    </form>
+
+    <h2 class="font-bold text-gray-800 mb-3">Estado actual</h2>
+    @if (statuses.Count == 0)
+    {
+        <p class="text-sm text-gray-400">Aún no se ha reportado ningún servicio.</p>
+    }
+    else
+    {
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-4 py-3 text-left font-medium text-gray-500">Servicio</th>
+                        <th class="px-4 py-3 text-left font-medium text-gray-500">Zona</th>
+                        <th class="px-4 py-3 text-left font-medium text-gray-500">Estado</th>
+                        <th class="px-4 py-3 text-left font-medium text-gray-500">Descripción</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @foreach (var status in statuses)
+                    {
+                        <tr>
+                            <td class="px-4 py-3">@status.ServiceType.ToLabel()</td>
+                            <td class="px-4 py-3">@(status.ZoneCode ?? "General")</td>
+                            <td class="px-4 py-3">@status.StatusType.ToLabel()</td>
+                            <td class="px-4 py-3 text-gray-600">@status.Description</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

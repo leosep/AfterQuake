@@ -1,6 +1,11 @@
 @model DashboardDto
+@using AfterQuake.Web.Services
 @{
     ViewData["Title"] = "Dashboard de KPIs";
+    var sla = ViewBag.Sla as SlaReport ?? new SlaReport();
+    var zones = ViewBag.Zones as List<KeyValuePair<string, int>> ?? new();
+    string Minutes(double minutes) => minutes <= 0 ? "Sin datos" : minutes < 60 ? $"{minutes:0} min" : $"{minutes / 60:0.0} h";
+    string Percent(int part, int total) => total == 0 ? "0 %" : $"{part * 100 / total} %";
 }
 <div class="max-w-7xl mx-auto px-4 py-6">
     <h1 class="text-2xl font-bold text-gray-900 mb-6">Indicadores Clave de Desempeño</h1>
@@ -27,33 +32,35 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
             <h2 class="font-bold text-gray-900 mb-4">Tiempos de Respuesta</h2>
-            <div class="space-y-3">
-                <div>
-                    <div class="flex justify-between text-sm mb-1">
-                        <span class="text-gray-600">Tiempo promedio asignación</span>
-                        <span class="font-medium" id="avg-assign-time">Calculando...</span>
-                    </div>
-                    <div class="w-full bg-gray-200 rounded-full h-2">
-                        <div class="bg-teal-500 h-2 rounded-full" style="width: 45%"></div>
-                    </div>
-                </div>
-                <div>
-                    <div class="flex justify-between text-sm mb-1">
-                        <span class="text-gray-600">Tiempo promedio resolución</span>
-                        <span class="font-medium" id="avg-resolve-time">Calculando...</span>
-                    </div>
-                    <div class="w-full bg-gray-200 rounded-full h-2">
-                        <div class="bg-teal-500 h-2 rounded-full" style="width: 30%"></div>
-                    </div>
-                </div>
-            </div>
+            <dl class="space-y-3 text-sm">
+                <div class="flex justify-between"><dt class="text-gray-600">Resolución promedio de emergencias</dt><dd class="font-medium">@Minutes(sla.AvgEmergencyResolutionMin)</dd></div>
+                <div class="flex justify-between"><dt class="text-gray-600">Emergencias resueltas</dt><dd class="font-medium">@sla.TotalEmergenciesResolved (@Percent(sla.EmergenciesUnder1Hour, sla.TotalEmergenciesResolved) en menos de 1 h)</dd></div>
+                <div class="flex justify-between"><dt class="text-gray-600">Resolución promedio de solicitudes</dt><dd class="font-medium">@Minutes(sla.AvgHelpRequestResolutionMin)</dd></div>
+                <div class="flex justify-between"><dt class="text-gray-600">Solicitudes resueltas</dt><dd class="font-medium">@sla.TotalHelpRequestsResolved (@Percent(sla.HelpRequestsUnder4Hours, sla.TotalHelpRequestsResolved) en menos de 4 h)</dd></div>
+            </dl>
         </div>
 
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-            <h2 class="font-bold text-gray-900 mb-4">Distribución por Zona</h2>
-            <div id="zone-chart" class="h-48 flex items-center justify-center text-gray-400">
-                <i class="bi bi-bar-chart text-4xl"></i>
-            </div>
+            <h2 class="font-bold text-gray-900 mb-4">Emergencias activas por zona</h2>
+            @if (zones.Count == 0)
+            {
+                <p class="text-sm text-gray-400">No hay emergencias activas.</p>
+            }
+            else
+            {
+                var max = zones.Max(z => z.Value);
+                <div class="space-y-2">
+                    @foreach (var zone in zones)
+                    {
+                        <div>
+                            <div class="flex justify-between text-sm mb-1"><span class="text-gray-600">@zone.Key</span><span class="font-medium">@zone.Value</span></div>
+                            <div class="w-full bg-gray-200 rounded-full h-2">
+                                <div class="bg-red-500 h-2 rounded-full" style="width: @(max == 0 ? 0 : zone.Value * 100 / max)%"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
         </div>
     </div>
 

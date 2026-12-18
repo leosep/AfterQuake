@@ -12,7 +12,7 @@
     </h1>
 
     <form asp-action="CreateAlert" method="post" class="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-        <div asp-validation-summary="ModelOnly" class="text-red-600 text-sm mb-4"></div>
+        <div asp-validation-summary="All" class="text-red-600 text-sm mb-4"></div>
 
         <div class="space-y-4">
             <div>
@@ -20,7 +20,7 @@
                 <select asp-for="AlertType" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base">
                     @foreach (var type in Enum.GetValues<AlertType>())
                     {
-                        <option value="@type">@type.ToString()</option>
+                        <option value="@type">@type.ToLabel()</option>
                     }
                 </select>
             </div>
@@ -29,7 +29,7 @@
                 <select asp-for="Severity" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base">
                     @foreach (var sev in Enum.GetValues<AlertLevel>())
                     {
-                        <option value="@sev">@sev.ToString()</option>
+                        <option value="@sev">@sev.ToLabel()</option>
                     }
                 </select>
             </div>
@@ -47,7 +47,7 @@
                     <input asp-for="ZoneCode" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base" placeholder="Ej: ZONA-001" />
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Expira</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Expira (hora de RD)</label>
                     <input asp-for="ExpiresAt" type="datetime-local" class="w-full rounded-xl border-gray-300 border px-4 py-3 text-base" />
                 </div>
             </div>

@@ -19,7 +19,7 @@
                         <p class="text-sm text-gray-500 mt-1">@c.Summary</p>
                         @if (c.PublishedAt.HasValue)
                         {
-                            <p class="text-xs text-gray-400 mt-2">Publicado: @c.PublishedAt.Value.ToString("g")</p>
+                            <p class="text-xs text-gray-400 mt-2">Publicado: @c.PublishedAt.ToLocalString()</p>
                         }
                         @if (!string.IsNullOrEmpty(c.SignedBy))
                         {

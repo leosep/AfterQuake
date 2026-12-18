@@ -34,7 +34,7 @@
                         <h3 class="font-bold text-gray-900">@guide.Title</h3>
                         <p class="text-sm text-gray-500 mt-1">@guide.Summary</p>
                         <div class="flex gap-2 mt-2">
-                            @if (guide.IsPdfAvailable)
+                            @if (guide.IsPdfAvailable && MarkdownRenderer.IsSafeUrl(guide.PdfUrl))
                             {
                                 <span class="badge bg-red-100 text-red-700"><i class="bi bi-filetype-pdf"></i> PDF</span>
                             }
