@@ -79,11 +79,19 @@
         @if (Model.TwoFactorEnabled)
         {
             <p class="text-sm text-green-600">✓ 2FA está activo</p>
-            <form method="post" asp-action="Disable" asp-controller="TwoFactor">
-                <button type="submit" class="bg-red-600 text-white px-6 py-2.5 rounded-xl font-medium hover:bg-red-700">
-                    Desactivar 2FA
-                </button>
-            </form>
+            <div class="flex flex-wrap gap-2">
+                <form method="post" asp-action="RegenerateRecoveryCodes" asp-controller="TwoFactor"
+                      onsubmit="return confirm('Los códigos de recuperación anteriores dejarán de servir. ¿Continuar?');">
+                    <button type="submit" class="bg-gray-100 text-gray-800 px-6 py-2.5 rounded-xl font-medium hover:bg-gray-200">
+                        Nuevos códigos de recuperación
+                    </button>
+                </form>
+                <form method="post" asp-action="Disable" asp-controller="TwoFactor">
+                    <button type="submit" class="bg-red-600 text-white px-6 py-2.5 rounded-xl font-medium hover:bg-red-700">
+                        Desactivar 2FA
+                    </button>
+                </form>
+            </div>
         }
         else
         {

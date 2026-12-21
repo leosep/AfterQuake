@@ -14,9 +14,18 @@
                 <p class="text-sm text-gray-500">Personas dispuestas a ayudar</p>
             </div>
         </div>
-        <a href="/Volunteer/Register" class="tap-target bg-indigo-600 text-white px-4 py-2.5 rounded-xl font-medium no-underline hover:bg-indigo-700 text-sm flex items-center gap-1">
-            <i class="bi bi-person-plus"></i> Registrarme
-        </a>
+        @if (User.IsInRole("Volunteer"))
+        {
+            <a href="/Volunteer/MyTasks" class="tap-target bg-indigo-600 text-white px-4 py-2.5 rounded-xl font-medium no-underline hover:bg-indigo-700 text-sm flex items-center gap-1">
+                <i class="bi bi-list-check"></i> Mis tareas
+            </a>
+        }
+        else
+        {
+            <a href="/Volunteer/Register" class="tap-target bg-indigo-600 text-white px-4 py-2.5 rounded-xl font-medium no-underline hover:bg-indigo-700 text-sm flex items-center gap-1">
+                <i class="bi bi-person-plus"></i> Registrarme
+            </a>
+        }
     </div>
 
     @if (!Model.Any())

@@ -7,6 +7,8 @@ using AfterQuake.Application.Interfaces;
 using AfterQuake.Domain.Entities;
 using AfterQuake.Domain.Interfaces;
 
+using AfterQuake.Web.Helpers;
+
 namespace AfterQuake.Web.Controllers.Api;
 
 [ApiController]
@@ -88,6 +90,8 @@ public class PersonApiController : ControllerBase
         var repo = _uow.Repository<UnidentifiedPatient>();
         var patients = (await repo.FindAsync(p => !p.IsIdentified)).OrderByDescending(p => p.AdmittedAt).Take(500);
 
+        // Health data is only for responders; anyone can call this endpoint.
+        var showMedical = User.IsResponder();
         var result = patients.Select(p => new
         {
             p.Id,
@@ -99,7 +103,7 @@ public class PersonApiController : ControllerBase
             p.PhysicalDescription,
             p.Clothing,
             p.DistinctiveMarks,
-            p.MedicalCondition,
+            MedicalCondition = showMedical ? p.MedicalCondition : null,
             p.ZoneCode,
             Latitude = p.Latitude,
             Longitude = p.Longitude,

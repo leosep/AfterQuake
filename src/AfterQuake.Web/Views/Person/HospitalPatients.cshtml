@@ -71,7 +71,8 @@
                         {
                             <p class="text-xs text-gray-500"><span class="font-medium">Señas:</span> @patient.DistinctiveMarks</p>
                         }
-                        @if (!string.IsNullOrEmpty(patient.MedicalCondition))
+                        @* Health data: only for responders, never for the public. *@
+                        @if (User.IsResponder() && !string.IsNullOrEmpty(patient.MedicalCondition))
                         {
                             <p class="text-xs text-gray-500"><span class="font-medium">Condición:</span> @patient.MedicalCondition</p>
                         }

@@ -125,8 +125,12 @@ public class AccountController : Controller
         var user = await _signInManager.GetTwoFactorAuthenticationUserAsync();
         if (user is null) return RedirectToAction(nameof(Login));
 
-        var code = model.Code.Replace(" ", string.Empty).Replace("-", string.Empty);
-        var result = await _signInManager.TwoFactorAuthenticatorSignInAsync(code, model.RememberMe, model.RememberMachine);
+        // Six digits come from the authenticator app; anything else is one of the recovery codes.
+        var code = model.Code.Replace(" ", string.Empty);
+        var digits = code.Replace("-", string.Empty);
+        var result = digits.Length == 6 && digits.All(char.IsDigit)
+            ? await _signInManager.TwoFactorAuthenticatorSignInAsync(digits, model.RememberMe, model.RememberMachine)
+            : await _signInManager.TwoFactorRecoveryCodeSignInAsync(code);
         if (result.Succeeded)
         {
             await RecordLoginAsync(user);
@@ -467,8 +471,8 @@ public class LoginViewModel
 
 public class LoginWith2faViewModel
 {
-    [Required(ErrorMessage = "Ingresa el código de tu aplicación autenticadora.")]
-    [StringLength(7, MinimumLength = 6, ErrorMessage = "El código tiene 6 dígitos.")]
+    [Required(ErrorMessage = "Ingresa el código de tu aplicación autenticadora o un código de recuperación.")]
+    [StringLength(15, MinimumLength = 6, ErrorMessage = "Ingresa el código de 6 dígitos o un código de recuperación.")]
     public string Code { get; set; } = string.Empty;
 
     public bool RememberMe { get; set; }

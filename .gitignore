@@ -35,3 +35,6 @@ appsettings.Local.json
 appsettings.*.local.json
 appsettings.json
 .env
+
+# Caché de la herramienta 6source (otro proyecto)
+.6source/

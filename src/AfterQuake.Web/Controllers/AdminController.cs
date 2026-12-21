@@ -116,9 +116,20 @@ public class AdminController : Controller
     }
 
     [HttpGet]
-    public IActionResult CreateAlert()
+    public async Task<IActionResult> CreateAlert()
     {
+        ViewBag.ActiveAlerts = await _alertService.GetActiveAsync();
         return View(new CreateAlertDto());
+    }
+
+    /// <summary>Withdraws an alert that is wrong or no longer applies; it stops showing on the home page.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeactivateAlert(Guid id)
+    {
+        await _alertService.DeactivateAsync(id);
+        TempData["SuccessMessage"] = "Alerta retirada.";
+        return RedirectToAction(nameof(CreateAlert));
     }
 
     [HttpPost]
@@ -135,6 +146,7 @@ public class AdminController : Controller
         if (!ModelState.IsValid)
         {
             if (dto.ExpiresAt is { } utc) dto.ExpiresAt = utc.ToLocal();
+            ViewBag.ActiveAlerts = await _alertService.GetActiveAsync();
             return View(dto);
         }
         var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;

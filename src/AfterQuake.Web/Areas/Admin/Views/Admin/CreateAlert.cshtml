@@ -61,4 +61,34 @@
             <i class="bi bi-send-fill"></i> Publicar alerta
         </button>
     </form>
+
+    @{ var activeAlerts = ViewBag.ActiveAlerts as IReadOnlyList<AlertDto> ?? Array.Empty<AlertDto>(); }
+    <div class="bg-white rounded-2xl p-5 border border-gray-100 mt-6">
+        <h2 class="font-bold text-gray-800 mb-3">Alertas activas</h2>
+        @if (!activeAlerts.Any())
+        {
+            <p class="text-sm text-gray-400">No hay alertas activas.</p>
+        }
+        else
+        {
+            <div class="space-y-2">
+                @foreach (var alert in activeAlerts)
+                {
+                    <div class="flex items-start gap-3 p-3 bg-orange-50 rounded-xl">
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-medium text-gray-900">@alert.Title</p>
+                            <p class="text-xs text-gray-500">
+                                @alert.AlertType.ToLabel() · @alert.Severity.ToLabel() · @alert.PublishedAt.ToLocalString()
+                                @(alert.ExpiresAt is { } exp ? $" · expira {exp.ToLocalString()}" : " · sin expiración")
+                            </p>
+                        </div>
+                        <form method="post" action="/Admin/DeactivateAlert/@alert.Id" onsubmit="return confirm('¿Retirar esta alerta?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="text-sm text-red-600 font-medium hover:text-red-800">Retirar</button>
+                        </form>
+                    </div>
+                }
+            </div>
+        }
+    </div>
 </div>

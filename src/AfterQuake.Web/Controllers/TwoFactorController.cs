@@ -47,7 +47,34 @@ public class TwoFactorController : Controller
         await _userManager.SetTwoFactorEnabledAsync(user, true);
         await _signInManager.RefreshSignInAsync(user);
         TempData["SuccessMessage"] = "Autenticación de dos factores activada exitosamente.";
-        return RedirectToAction("Profile", "Account");
+        // Without recovery codes a lost phone meant a locked account.
+        return await ShowNewRecoveryCodesAsync(user);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RegenerateRecoveryCodes()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user == null) return NotFound();
+        if (!user.TwoFactorEnabled) return RedirectToAction("Profile", "Account");
+        TempData["SuccessMessage"] = "Nuevos códigos generados. Los anteriores ya no sirven.";
+        return await ShowNewRecoveryCodesAsync(user);
+    }
+
+    [HttpGet]
+    public IActionResult RecoveryCodes()
+    {
+        // Codes are shown once, right after they are generated; they are not stored in readable form.
+        if (TempData["RecoveryCodes"] is not string codes) return RedirectToAction("Profile", "Account");
+        return View(codes.Split(','));
+    }
+
+    private async Task<IActionResult> ShowNewRecoveryCodesAsync(ApplicationUser user)
+    {
+        var codes = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
+        TempData["RecoveryCodes"] = string.Join(",", codes ?? Array.Empty<string>());
+        return RedirectToAction(nameof(RecoveryCodes));
     }
 
     [HttpPost]

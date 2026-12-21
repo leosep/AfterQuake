@@ -19,6 +19,8 @@
         .card-emergency { background-color: white; border-radius: 0.75rem; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); border: 1px solid rgb(243 244 246); padding: 1rem; transition: all 0.15s; }
         .card-emergency:hover { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); }
         .tap-target { min-height: 48px; min-width: 48px; }
+        /* Narrow phones: the signed-in icon bar must fit in 375 px (44 px is still a comfortable target). */
+        @@media (max-width: 400px) { nav .tap-target { min-width: 44px; } }
         @@media (max-width: 640px) {
             .container { padding-left: 12px; padding-right: 12px; }
         }
@@ -42,38 +44,42 @@
         @if (User.Identity?.IsAuthenticated == true)
         {
             <nav class="bg-white border-b border-gray-200 sticky top-0 z-50 safe-area-top">
-                <div class="max-w-7xl mx-auto px-4">
+                <div class="max-w-7xl mx-auto px-2 sm:px-4">
                     <div class="flex justify-between h-14 items-center">
                         <a href="/" class="flex items-center gap-2 font-bold text-red-600 text-lg no-underline">
                             <i class="bi bi-shield-fill-check text-2xl"></i>
                             <span class="hidden sm:inline">AfterQuake</span>
                         </a>
-                        <div class="flex items-center gap-1">
-                            <a href="/Emergency" aria-label="Emergencias activas" class="tap-target flex items-center justify-center px-3 py-2 rounded-lg text-gray-600 hover:bg-red-50 hover:text-red-600 transition-colors" title="Emergencias">
+                        <div class="flex items-center sm:gap-1 min-w-0 overflow-x-auto">
+                            <a href="/Emergency" aria-label="Emergencias activas" class="tap-target flex items-center justify-center px-2 sm:px-3 py-2 rounded-lg text-gray-600 hover:bg-red-50 hover:text-red-600 transition-colors" title="Emergencias">
                                 <i class="bi bi-exclamation-triangle text-xl"></i>
                             </a>
-                            <a href="/Person" aria-label="Personas desaparecidas y encontradas" class="tap-target flex items-center justify-center px-3 py-2 rounded-lg text-gray-600 hover:bg-yellow-50 hover:text-yellow-600 transition-colors" title="Personas">
+                            <a href="/Person" aria-label="Personas desaparecidas y encontradas" class="tap-target flex items-center justify-center px-2 sm:px-3 py-2 rounded-lg text-gray-600 hover:bg-yellow-50 hover:text-yellow-600 transition-colors" title="Personas">
                                 <i class="bi bi-people text-xl"></i>
                             </a>
-                            <a href="/HelpRequest" aria-label="Solicitudes de ayuda" class="tap-target flex items-center justify-center px-3 py-2 rounded-lg text-gray-600 hover:bg-blue-50 hover:text-blue-600 transition-colors" title="Ayuda">
+                            <a href="/HelpRequest" aria-label="Solicitudes de ayuda" class="tap-target flex items-center justify-center px-2 sm:px-3 py-2 rounded-lg text-gray-600 hover:bg-blue-50 hover:text-blue-600 transition-colors" title="Ayuda">
                                 <i class="bi bi-hand-index-thumb text-xl"></i>
                             </a>
-                            <a href="/Shelter/Map" aria-label="Mapa de albergues" class="tap-target flex items-center justify-center px-3 py-2 rounded-lg text-gray-600 hover:bg-green-50 hover:text-green-600 transition-colors" title="Mapa">
+                            <a href="/Shelter/Map" aria-label="Mapa de albergues" class="tap-target flex items-center justify-center px-2 sm:px-3 py-2 rounded-lg text-gray-600 hover:bg-green-50 hover:text-green-600 transition-colors" title="Mapa">
                                 <i class="bi bi-map text-xl"></i>
+                            </a>
+                            @* Volunteers had no way back to their tasks once they left the page. *@
+                            <a href="@(User.IsInRole("Volunteer") ? "/Volunteer/MyTasks" : "/Volunteer")" aria-label="Voluntariado" class="tap-target flex items-center justify-center px-2 sm:px-3 py-2 rounded-lg text-gray-600 hover:bg-indigo-50 hover:text-indigo-600 transition-colors" title="@(User.IsInRole("Volunteer") ? "Mis tareas" : "Voluntariado")">
+                                <i class="bi bi-heart text-xl"></i>
                             </a>
                             @if (User.IsInRole("Administrator") || User.IsInRole("SuperAdministrator"))
                             {
-                                <a href="/Admin/Dashboard" aria-label="Panel de administración" class="tap-target flex items-center justify-center px-3 py-2 rounded-lg text-gray-600 hover:bg-purple-50 hover:text-purple-600 transition-colors" title="Admin">
+                                <a href="/Admin/Dashboard" aria-label="Panel de administración" class="tap-target flex items-center justify-center px-2 sm:px-3 py-2 rounded-lg text-gray-600 hover:bg-purple-50 hover:text-purple-600 transition-colors" title="Admin">
                                     <i class="bi bi-gear text-xl"></i>
                                 </a>
                             }
-                            <a href="/Account/Profile" class="tap-target flex items-center gap-1 px-3 py-2 rounded-lg text-gray-600 hover:text-teal-600 transition-colors text-sm">
+                            <a href="/Account/Profile" class="tap-target flex items-center gap-1 px-2 sm:px-3 py-2 rounded-lg text-gray-600 hover:text-teal-600 transition-colors text-sm">
                                 <i class="bi bi-person text-lg"></i>
                                 <span class="hidden sm:inline">Perfil</span>
                             </a>
-                            <div class="relative ml-2">
+                            <div class="relative sm:ml-2">
                                 <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="inline">
-                                    <button type="submit" class="tap-target flex items-center gap-1 px-3 py-2 rounded-lg text-gray-500 hover:text-red-500 transition-colors text-sm">
+                                    <button type="submit" class="tap-target flex items-center gap-1 px-2 sm:px-3 py-2 rounded-lg text-gray-500 hover:text-red-500 transition-colors text-sm">
                                         <i class="bi bi-box-arrow-right text-lg"></i>
                                         <span class="hidden sm:inline">Salir</span>
                                     </button>

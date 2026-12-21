@@ -233,4 +233,89 @@ public class RegressionTests(CustomWebApplicationFactory factory)
         });
         Assert.Contains($"/Person/ReportFound?id={id}", await factory.CreateHttpsClient().GetStringAsync($"/Person/Details/{id}"));
     }
+
+    [Fact]
+    public async Task HospitalPatients_HideMedicalCondition_FromThePublic()
+    {
+        var diagnosis = "Diagnostico" + Guid.NewGuid().ToString("N");
+        await factory.WithDbAsync(async db =>
+        {
+            db.Add(new UnidentifiedPatient { HospitalName = "Hospital Prueba", MedicalCondition = diagnosis });
+            return await db.SaveChangesAsync();
+        });
+        var anonymous = factory.CreateHttpsClient();
+        Assert.DoesNotContain(diagnosis, await anonymous.GetStringAsync("/Person/HospitalPatients"));
+        Assert.DoesNotContain(diagnosis, await anonymous.GetStringAsync("/api/persons/hospital-patients"));
+        var responder = await factory.SignInAsync(await factory.CreateUserAsync("ReliefOrganization"));
+        Assert.Contains(diagnosis, await responder.GetStringAsync("/Person/HospitalPatients"));
+    }
+
+    [Fact]
+    public async Task Admin_CanWithdrawAnAlert()
+    {
+        var title = "Alerta" + Guid.NewGuid().ToString("N");
+        var id = await factory.WithDbAsync(async db =>
+        {
+            var alert = new Alert { Title = title, IsActive = true, PublishedAt = DateTime.UtcNow };
+            db.Add(alert);
+            await db.SaveChangesAsync();
+            return alert.Id;
+        });
+        var admin = await factory.SignInAsync(await factory.CreateUserAsync("Administrator"));
+        Assert.Contains(title, await admin.GetStringAsync("/Admin/CreateAlert"));
+        var response = await admin.PostFormAsync("/Admin/CreateAlert", $"/Admin/DeactivateAlert/{id}");
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.False(await factory.WithDbAsync(db => db.Alerts.Where(a => a.Id == id).Select(a => a.IsActive).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Navigation_LeadsVolunteersBackToTheirTasks()
+    {
+        var volunteer = await factory.SignInAsync(await factory.CreateUserAsync("Volunteer"));
+        Assert.Contains("href=\"/Volunteer/MyTasks\"", await volunteer.GetStringAsync("/"));
+        var citizen = await factory.SignInAsync(await factory.CreateUserAsync("Citizen"));
+        Assert.Contains("href=\"/Volunteer\"", await citizen.GetStringAsync("/"));
+    }
+
+    [Fact]
+    public async Task ChangePassword_WrongCurrentPassword_ShowsSpanishMessage()
+    {
+        var client = await factory.SignInAsync(await factory.CreateUserAsync("Citizen"));
+        await client.PostFormAsync("/Account/Profile", "/Account/ChangePassword",
+            ("CurrentPassword", "Incorrecta-2026!"), ("NewPassword", "Otra-Segura-2027!"), ("ConfirmNewPassword", "Otra-Segura-2027!"));
+        var html = await client.GetStringAsync("/Account/Profile");
+        Assert.Contains("La contraseña actual no es correcta.", System.Net.WebUtility.HtmlDecode(html));
+        Assert.DoesNotContain("Incorrect password", html);
+    }
+
+    [Fact]
+    public async Task EnablingTwoFactor_ShowsRecoveryCodesOnce()
+    {
+        var user = await factory.CreateUserAsync("Citizen");
+        var client = await factory.SignInAsync(user);
+        var setup = await client.GetStringAsync("/TwoFactor/Setup");
+        var key = System.Text.RegularExpressions.Regex.Match(setup, ">\\s*([A-Z2-7]{16,})\\s*<").Groups[1].Value;
+        Assert.NotEmpty(key);
+
+        var response = await client.PostFormAsync("/TwoFactor/Setup", "/TwoFactor/Setup", ("code", Totp(key)));
+        Assert.Equal("/TwoFactor/RecoveryCodes", response.Headers.Location!.ToString());
+        var page = await client.GetStringAsync("/TwoFactor/RecoveryCodes");
+        Assert.Equal(8, System.Text.RegularExpressions.Regex.Matches(page, "<li class=\"bg-gray-100 rounded-lg py-2\">").Count);
+        // Shown only once.
+        var again = await client.GetAsync("/TwoFactor/RecoveryCodes");
+        Assert.Equal(HttpStatusCode.Redirect, again.StatusCode);
+    }
+
+    private static string Totp(string base32)
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var bits = string.Concat(base32.Select(c => Convert.ToString(alphabet.IndexOf(c), 2).PadLeft(5, '0')));
+        var key = Enumerable.Range(0, bits.Length / 8).Select(i => Convert.ToByte(bits.Substring(i * 8, 8), 2)).ToArray();
+        var counter = BitConverter.GetBytes(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+        if (BitConverter.IsLittleEndian) Array.Reverse(counter);
+        var hash = new System.Security.Cryptography.HMACSHA1(key).ComputeHash(counter);
+        var offset = hash[^1] & 15;
+        var value = ((hash[offset] & 0x7f) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
+        return (value % 1_000_000).ToString("D6");
+    }
 }

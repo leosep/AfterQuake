@@ -1,0 +1,31 @@
+@model string[]
+@{
+    ViewData["Title"] = "Códigos de recuperación";
+}
+<div class="max-w-md mx-auto px-4 py-8">
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
+        <h1 class="text-xl font-bold text-gray-900 flex items-center gap-2">
+            <i class="bi bi-key-fill text-teal-600"></i> Códigos de recuperación
+        </h1>
+        <div class="bg-amber-50 border border-amber-300 text-amber-800 text-sm rounded-xl p-3">
+            Guárdalos en un lugar seguro. Si pierdes el teléfono, cada código te deja entrar una vez.
+            <strong>No volverás a verlos.</strong>
+        </div>
+        <ul id="recovery-codes" class="grid grid-cols-2 gap-2 font-mono text-center">
+            @foreach (var code in Model)
+            {
+                <li class="bg-gray-100 rounded-lg py-2">@code</li>
+            }
+        </ul>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="navigator.clipboard && navigator.clipboard.writeText([...document.querySelectorAll('#recovery-codes li')].map(l => l.innerText).join('\n'))"
+                    class="bg-gray-100 text-gray-800 px-4 py-2.5 rounded-xl font-medium hover:bg-gray-200">
+                <i class="bi bi-clipboard"></i> Copiar
+            </button>
+            <button type="button" onclick="window.print()" class="bg-gray-100 text-gray-800 px-4 py-2.5 rounded-xl font-medium hover:bg-gray-200">
+                <i class="bi bi-printer"></i> Imprimir
+            </button>
+            <a href="/Account/Profile" class="ml-auto bg-teal-600 text-white px-4 py-2.5 rounded-xl font-medium no-underline hover:bg-teal-700">Ya los guardé</a>
+        </div>
+    </div>
+</div>
