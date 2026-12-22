@@ -1820,5 +1820,5 @@ of this software and associated documentation files...
 
 ---
 
-> **Hecho con ❤️ para ayudar a salvar vidas en emergencias sísmicas.**  
+> **Hecho para ayudar a salvar vidas en emergencias sísmicas.**
 > *"En un terremoto, la información clara salva vidas."*
